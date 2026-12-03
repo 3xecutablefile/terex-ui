@@ -105,6 +105,8 @@ export type ProcessInfo = {
   cpu: number;
   memory: number;
   virtualMemory: number;
+  /** Null when the OS does not expose per-process GPU counters. */
+  gpu: number | null;
   status: string;
   user: string | null;
   started: number;
@@ -114,6 +116,7 @@ export type ProcessInfo = {
 export type ProcessSortKey =
   | "cpu"
   | "memory"
+  | "gpu"
   | "name"
   | "pid"
   | "status"
@@ -320,6 +323,9 @@ export function sortProcesses(
         return (a.runTime - b.runTime) * factor;
       case "memory":
         return (a.memory - b.memory) * factor;
+      case "gpu":
+        // An unreported GPU reading sorts below a real zero, never above it.
+        return ((a.gpu ?? -1) - (b.gpu ?? -1)) * factor;
     }
     return (a.cpu - b.cpu) * factor;
   });

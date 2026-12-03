@@ -26,6 +26,7 @@ const process = (overrides: Partial<ProcessInfo>): ProcessInfo => ({
   cpu: 0,
   memory: 0,
   virtualMemory: 0,
+  gpu: null,
   status: "Sleeping",
   user: null,
   started: 1,
@@ -76,6 +77,20 @@ describe("task manager model", () => {
       sortProcesses(input, "name", "asc").map((entry) => entry.name),
     ).toEqual(["alpha", "beta", "zeta"]);
     expect(input.map((entry) => entry.pid)).toEqual([3, 1, 2]);
+  });
+
+  it("sorts GPU usage with unreported readings last", () => {
+    const input = [
+      process({ pid: 1, gpu: null }),
+      process({ pid: 2, gpu: 0 }),
+      process({ pid: 3, gpu: 42.5 }),
+    ];
+    expect(
+      sortProcesses(input, "gpu", "desc").map((entry) => entry.pid),
+    ).toEqual([3, 2, 1]);
+    expect(
+      sortProcesses(input, "gpu", "asc").map((entry) => entry.pid),
+    ).toEqual([1, 2, 3]);
   });
 
   it("filters by name, pid, owner and executable path", () => {

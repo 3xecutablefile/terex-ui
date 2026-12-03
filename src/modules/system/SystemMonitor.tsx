@@ -62,6 +62,7 @@ const COLUMNS: { key: ProcessSortKey; label: string }[] = [
   { key: "pid", label: "PID" },
   { key: "cpu", label: "CPU" },
   { key: "memory", label: "MEMORY" },
+  { key: "gpu", label: "GPU" },
   { key: "status", label: "STATUS" },
   { key: "user", label: "USER" },
   { key: "runTime", label: "UPTIME" },
@@ -393,8 +394,8 @@ export function SystemMonitor(props: Props) {
           </div>
           <p className="tarex-task-hint">
             Right-click a process to end it, force kill, or switch on efficiency
-            mode. Per-process GPU usage is not exposed by the OS on any supported
-            platform.
+            mode. Per-process GPU usage appears where the OS exposes GPU engine
+            counters; elsewhere it stays unavailable.
           </p>
         </div>
       )}
@@ -507,7 +508,9 @@ function ProcessRow(props: {
           tabIndex={0}
           title={`${process.name}\nPID ${process.pid}${
             process.exe ? `\n${process.exe}` : ""
-          }\nCPU ${process.cpu.toFixed(1)}%\nMemory ${bytes(process.memory)}`}
+          }\nCPU ${process.cpu.toFixed(1)}%\nMemory ${bytes(
+            process.memory,
+          )}${process.gpu !== null ? `\nGPU ${process.gpu.toFixed(1)}%` : ""}`}
         >
           <td>
             {props.efficient ? (
@@ -518,6 +521,7 @@ function ProcessRow(props: {
           <td>{process.pid}</td>
           <td>{process.cpu.toFixed(1)}%</td>
           <td>{bytes(process.memory)}</td>
+          <td>{process.gpu !== null ? `${process.gpu.toFixed(1)}%` : "--"}</td>
           <td>{process.status}</td>
           <td>{process.user ?? "--"}</td>
           <td>{duration(process.runTime)}</td>

@@ -69,17 +69,18 @@
 .tarex-task-process-tools input:focus { border-color:var(--ring); }
 .tarex-task-process-tools span { font-size:9px; color:var(--muted-foreground); }
 .tarex-task-table-wrap { flex:1; min-height:0; overflow:auto; border:1px solid var(--border); scrollbar-width:thin; }
-.tarex-task-table { width:100%; min-width:560px; border-collapse:collapse; table-layout:fixed; font-size:10px; text-align:left; }
+.tarex-task-table { width:100%; min-width:620px; border-collapse:collapse; table-layout:fixed; font-size:10px; text-align:left; }
 .tarex-task-table th { position:sticky; top:0; z-index:1; background:var(--muted); font-weight:400; color:var(--muted-foreground); padding:0; }
 .tarex-task-table th button { width:100%; padding:5px 4px; text-align:left; font-size:8px; letter-spacing:.05em; }
 .tarex-task-table td { padding:3px 4px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; border-top:1px solid var(--border); }
-.tarex-task-table th:nth-child(1),.tarex-task-table td:nth-child(1) { width:27%; }
-.tarex-task-table th:nth-child(2),.tarex-task-table td:nth-child(2) { width:9%; }
-.tarex-task-table th:nth-child(3),.tarex-task-table td:nth-child(3) { width:9%; }
-.tarex-task-table th:nth-child(4),.tarex-task-table td:nth-child(4) { width:12%; }
-.tarex-task-table th:nth-child(5),.tarex-task-table td:nth-child(5) { width:13%; }
-.tarex-task-table th:nth-child(6),.tarex-task-table td:nth-child(6) { width:17%; }
-.tarex-task-table th:nth-child(7),.tarex-task-table td:nth-child(7) { width:13%; }
+.tarex-task-table th:nth-child(1),.tarex-task-table td:nth-child(1) { width:24%; }
+.tarex-task-table th:nth-child(2),.tarex-task-table td:nth-child(2) { width:8%; }
+.tarex-task-table th:nth-child(3),.tarex-task-table td:nth-child(3) { width:8%; }
+.tarex-task-table th:nth-child(4),.tarex-task-table td:nth-child(4) { width:10%; }
+.tarex-task-table th:nth-child(5),.tarex-task-table td:nth-child(5) { width:8%; }
+.tarex-task-table th:nth-child(6),.tarex-task-table td:nth-child(6) { width:12%; }
+.tarex-task-table th:nth-child(7),.tarex-task-table td:nth-child(7) { width:16%; }
+.tarex-task-table th:nth-child(8),.tarex-task-table td:nth-child(8) { width:14%; }
 .tarex-task-table tbody tr:hover { background:var(--muted); }
 .tarex-task-table tbody tr:focus-visible { outline:1px solid var(--ring); }
 .tarex-task-pip { display:inline-block; width:5px; height:5px; margin-right:5px; background:var(--ring); vertical-align:middle; }
