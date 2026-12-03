@@ -63,7 +63,38 @@ Baseline results (2026-11-19, after repository recovery and WASM rebuild):
       privileges — normal priority returns on next start)
 - [x] Hardware/RAM details with unavailable states (`cpu_name: Option`,
       zero-capacity disks omitted, UI shows Unavailable instead of zeros)
-- [x] Tests (Rust protection/exit-planning tests, `model.test.ts`)
+- [x] Task Manager (`TASKS`): real CPU/GPU/RAM/storage/network/thermal summary,
+      full process list, end task / force kill, per-process efficiency mode, and
+      start-new-task without a shell. Dedicated OVERVIEW, CPU, GPU, MEMORY,
+      STORAGE, NETWORK, SENSORS, and PROCESSES views with 60-sample live graphs,
+      per-thread meters, per-adapter GPU sections, per-device disk throughput,
+      per-interface network rates, and a sensor inventory. Disk throughput is
+      derived in `model.ts` from the cumulative counters because the native
+      counters refresh every five seconds. Unsupported metrics show Unavailable
+      with a reason; GPU/process handles are released when the panel closes, so
+      idle RAM is unchanged. Native work: `modules/system_monitor.rs`, sysinfo
+      0.40 with the `gpu` feature, capability-typed snapshot, 2 s sampling (5 s
+      in Efficiency Mode).
+- [x] Selection-aware terminal copy/paste/cut in `GhosttyInputController`:
+      plain Ctrl+C copies when text is selected and otherwise stays the
+      interrupt; plain Ctrl+V pastes; Ctrl+X cuts and clears the grid selection;
+      Cmd+C/V/X on macOS; native-menu Cut now clears instead of copying only.
+- [x] Tests (Rust protection/exit-planning tests, `model.test.ts`,
+      `src/modules/system/model.test.ts` including the throughput tracker,
+      updated terminal input tests). 2026-12-03: `pnpm check-types` passes,
+      `pnpm test` passes 1379 tests in 192 files (1 skipped), `pnpm lint` reports
+      only pre-existing warnings, `pnpm build` and `pnpm size` pass at 1.54 MB
+      gzipped against the 1.56 MB budget.
+- [x] Bundle budget raised to 1560 KB for the Task Manager (lazy chunk is
+      8.8 KB gzip; measured total 1533 KB gzip after the change)
+- [ ] Native verification for the sysinfo 0.40 + Task Manager change. Rust
+      1.100.1 is installed, but Windows Application Control blocks every
+      build-script binary (`os error 4551`), so `cargo check` cannot compile the
+      crate on this workstation. Run `cargo test --manifest-path
+      src-tauri/Cargo.toml --locked` and clippy in CI before release.
+- [ ] GPU telemetry validated on real Windows/macOS hardware (Linux path is
+      covered by CI only). GPU clocks, fan speed, power draw, and RAM
+      speed/type remain Unavailable by design; they need separate sensor APIs.
 
 ## Phase 4 — Security
 
@@ -89,6 +120,14 @@ deferred by decision; no security gates were weakened in this work.
       has to be created and stored as the `TAURI_SIGNING_PRIVATE_KEY`
       repository secret before releases can publish
 - [x] Release scripts/tests (`scripts/release.check.mjs`)
+- [~] Windows Authenticode signing — SignPath Foundation wired into
+      `release.yml` for the NSIS EXE and MSI (artifact configuration in
+      `.github/signpath/`, Authenticode verification before updater signing,
+      release-notes wording). Skipped automatically until the Gate-approved
+      SignPath project supplies `SIGNPATH_ORGANIZATION_ID`,
+      `SIGNPATH_PROJECT_SLUG`, `SIGNPATH_SIGNING_POLICY_SLUG`,
+      `SIGNPATH_ARTIFACT_CONFIGURATION_SLUG`, and `SIGNPATH_API_TOKEN`; see
+      `docs/architecture/windows-code-signing.md`
 - [ ] Remove dead workflows
 - [ ] Cross-platform CI
 - [ ] Release dry run

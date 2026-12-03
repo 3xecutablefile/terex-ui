@@ -54,6 +54,15 @@ Last updated: 2026-11-19
   (`C,V,Z,A,D,E,F,K,L,N,P,R,U,W,Y`) with deferral-matrix tests.
 - `07561e8` — repository metadata URLs repointed to `Kishir298/tarex-ui`
   (updater endpoint included; asserted by `updater_config_tests`).
+- Local fork work — Task Manager (`TASKS`) with sysinfo 0.40 GPU telemetry,
+  capability-typed Unavailable states, per-subsystem views (overview, cpu, gpu,
+  memory, storage, network, sensors, processes), process actions, and no-shell
+  new-task launch (`modules/system_monitor.rs`, `src/modules/system/`);
+  selection-aware terminal Ctrl+C/V/X in `GhosttyInputController`; total JS
+  budget raised 1535 → 1560 KB for the lazy (~9 KB gzip) panel. Disk throughput
+  is derived on the frontend from cumulative counters because the native disk
+  counters refresh every five seconds. See
+  `docs/architecture/system-task-manager.md`.
 
 ## Audit findings
 

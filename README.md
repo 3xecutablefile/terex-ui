@@ -32,8 +32,10 @@ after successful pushes to `main`:
 | Windows x64 | EXE, MSI |
 
 Each release includes `SHA256SUMS` and signed updater metadata. macOS app bundles
-use ad-hoc signing and are not notarized; Windows installers lack Authenticode signing.
-The packaged desktop app does not require Node.js or pnpm to run.
+use ad-hoc signing and are not notarized. Windows installers are Authenticode-signed
+by the [SignPath Foundation](https://signpath.org/) when the SignPath repository
+variables and `SIGNPATH_API_TOKEN` secret are configured; until then they ship
+unsigned. The packaged desktop app does not require Node.js or pnpm to run.
 
 ### Automatic Updates
 
@@ -62,6 +64,16 @@ need one manual installation of Tarex UI 0.1.0 or later.
   custom-endpoint models.
 - **Files context menu:** opens a terminal in the chosen directory, creates or
   deletes entries, copies paths, and attaches files to the agent.
+- **TASKS:** the Task Manager, with a view per subsystem: OVERVIEW, CPU, GPU,
+  MEMORY, STORAGE, NETWORK, SENSORS, and PROCESSES. Each view has live numbers,
+  60-sample graphs, and per-component detail (per-thread usage, per-adapter GPU
+  usage and memory, per-device disk throughput, per-interface network rates, and
+  every thermal sensor the OS labels). Right-click a process to end it, force
+  kill it, or switch on efficiency mode (lowest priority); **+ NEW TASK** starts
+  a program with arguments and an optional working directory, without a shell.
+  Anything the OS does not report shows Unavailable with the reason. GPU and
+  process handles are created when the panel opens and released when it closes.
+  It sits beside the workspace on wide windows and takes over on smaller ones.
 - **CONFIG:** endpoint settings, themes, editor preferences, shortcuts, and agents.
 - **PROJECT:** the active folder's files stay available beside the workspace. Click a file to open it, or switch to Changes to review the current Git branch and file diffs. The file list also works outside Git repositories.
 - **ACTIVITY:** live terminal/agent sessions and app-managed background jobs. Sessions needing attention appear first; selecting a row focuses that terminal. Jobs expose bounded output and a Stop action. Git changes, Web preview, and AI agent buttons open their existing workspace views.
@@ -73,8 +85,10 @@ and filesystem notifications. Git changes refresh while that view is visible.
 ### Background Work
 
 Dashboard samples run every five seconds while visible, with process/disk scans
-cached for fifteen seconds. Dashboard timers and the clock stop when the window
-is hidden or occluded. Files and Project listings/watchers pause when their views
+cached for fifteen seconds. Task Manager sampling runs every two seconds (five
+in Efficiency Mode) only while its panel is visible; closing it releases the GPU
+and process handles. Dashboard timers and the clock stop when the window is
+hidden or occluded. Files and Project listings/watchers pause when their views
 are hidden. Terminal input and output retain their independent responsive path.
 Right-click opens app actions, while editable fields keep their standard editing
 menus. The interface still uses Tauri's system WebView.
@@ -88,9 +102,11 @@ VPN functionality is deferred. Tarex UI provides no VPN controls and reports
 no VPN status.
 
 Type shell commands directly in the terminal. The separate composer is for the AI
-agent and opens when requested. While a terminal is focused, plain Ctrl
-shortcuts (Ctrl+C, Ctrl+R, Ctrl+V, and other readline keys) pass through to the
-shell; app shortcuts keep Ctrl+Shift/Cmd. Terminal completion displays one ghost
+agent and opens when requested. While a terminal is focused, plain Ctrl+C copies
+the selected text and interrupts when nothing is selected; plain Ctrl+V pastes
+and Ctrl+X cuts the selection. Ctrl+Shift+C/V keep working, and other plain
+readline keys such as Ctrl+R still pass through to the shell. App shortcuts keep
+Ctrl+Shift/Cmd; macOS keeps Cmd+C/V/X. Terminal completion displays one ghost
 suggestion
 at the shell cursor. Right Arrow accepts it, Escape dismisses it, and Tab keeps
 the shell's own completion. The editor retains its own multiline AI completion
@@ -180,6 +196,14 @@ signing keys stay outside the repository. CI stamps a newer patch version for ea
 run, signs the final packages (after AppImage fixes), and validates all target
 entries before publishing `latest.json`. macOS and Windows OS-signing identities
 are not required for these updater signatures.
+
+Windows installers can additionally be Authenticode-signed through the SignPath
+Foundation open-source program. Set the `SIGNPATH_API_TOKEN` secret plus the
+`SIGNPATH_ORGANIZATION_ID`, `SIGNPATH_PROJECT_SLUG`, `SIGNPATH_SIGNING_POLICY_SLUG`,
+and `SIGNPATH_ARTIFACT_CONFIGURATION_SLUG` repository variables to enable it; the
+workflow signs the built EXE and MSI before computing updater signatures and
+fails if either file does not verify. See
+[docs/architecture/windows-code-signing.md](docs/architecture/windows-code-signing.md).
 
 ## Credits And License
 

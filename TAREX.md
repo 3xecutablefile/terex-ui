@@ -51,6 +51,7 @@ open src-tauri/target/release/bundle/macos/Tarex\ UI.app
   - `src/app/` shell, tabs, desktop, activity.
   - `src/modules/ai/` providers, chat runtime, tools, sessions, agents.
   - `src/modules/desktop/` telemetry, processes, files, activity, project rail.
+  - `src/modules/system/` Task Manager telemetry, process table, and actions.
   - `src/modules/terminal/` Ghostty-based terminal.
   - `src/modules/editor/` CodeMirror editor and LSP integration.
   - `src/settings/` settings window and sections.
@@ -60,6 +61,7 @@ open src-tauri/target/release/bundle/macos/Tarex\ UI.app
   - `modules/workspace.rs` workspace registry and path authorization.
   - `modules/process_control.rs` process actions.
   - `modules/dashboard.rs` system snapshot.
+  - `modules/system_monitor.rs` Task Manager snapshot, process list, efficiency mode, and new-task launch.
   - `modules/secrets.rs` keychain/file secret storage.
   - `modules/lsp/` language-server sessions.
   - `modules/control.rs` CLI control server.
@@ -126,6 +128,7 @@ VPN functionality is deferred. Tarex does not provide VPN controls or fake statu
 - Updater endpoint: `https://github.com/Kishir298/tarex-ui/releases/latest/download/latest.json`.
 - A fresh Tarex signing keypair is required. The public key lives in `tauri.conf.json`; the private key is a repository secret.
 - Release artifacts use `Tarex-UI-` names and `TAREX_*` environment variables.
+- Windows Authenticode signing uses SignPath Foundation in `release.yml`, gated on the `SIGNPATH_*` repository variables plus the `SIGNPATH_API_TOKEN` secret. Signed installers must be verified before `collect` computes updater signatures; never sign after that. See `docs/architecture/windows-code-signing.md`.
 - Push to the `tarex` remote; keep `origin` as upstream.
 
 ## Current status
@@ -193,6 +196,11 @@ platforms. Context clicks expose the selected text through the input element to
 restore the webview's native text menu; no persistent DOM scrollback is maintained.
 Unclaimed macOS Command shortcuts reach the native menu after explicit clipboard
 and readline bindings, including when Kitty keyboard mode is active.
+Selection-aware copy/paste/cut lives in `GhosttyInputController`, not the global
+shortcut registry: plain Ctrl+C copies only when a selection exists (otherwise it
+stays the PTY interrupt), plain Ctrl+V pastes, and Ctrl+X copies then clears the
+selection through `clearSelection()`; Cmd+C/V/X do the same on macOS. The native
+text-menu Cut clears the grid selection instead of copying without clearing.
 Shell editing, composed text, and paste go directly to the terminal's PTY input.
 The workspace input bar is an AI composer only and opens on explicit AI activation.
 Character drags retain a native selection pin from pointerdown, including before
@@ -328,8 +336,8 @@ Each module is self-contained, exports a thin barrel via `index.ts`, and owns it
 - **tabs/** - `useTabs` is the source of truth for tab list + active id. `useWorkspaceCwd` derives explorer root + inherited cwd for new tabs from active tab. `basename` splits on both `/` and `\`.
 - **header/** - top bar + inline search (`SearchInline` adapts to terminal vs editor via `SearchTarget`). `WindowControls` rendered when `USE_CUSTOM_WINDOW_CONTROLS` is true (Linux + Windows; macOS uses native traffic lights).
 - **statusbar/** - bottom bar, `CwdBreadcrumb` (handles Unix paths, Windows drive letters, and home `~` segments via `pathUtils.segmentsFromCwd`), AI tools indicator.
-- **desktop/** - system telemetry, virtualized three-column Files view, a project files/Git changes rail, and an on-demand Activity toolbelt. Project listings are bounded and use filesystem notifications; the Changes view reuses the existing source-control snapshot and refreshes only while visible. The toolbelt lists live sessions and app-managed background jobs. Compact layouts preserve mounted sessions. Connections, its native collector/dependencies, and public-IP lookups have been removed.
-- **shortcuts/** - keymap registry (`shortcuts.ts`) + `useGlobalShortcuts`. Handlers live in `App.tsx` and are passed in by id (`tab.new`, `ai.toggle`, …). `metaKey || ctrlKey` for cross-platform Cmd/Ctrl. Plain Ctrl+letter bindings in the curated set (`C,V,Z,A,D,E,F,K,L,N,P,R,U,W,Y`) defer to a focused terminal so readline keys reach the shell; Ctrl+Shift/Cmd chords and the keymap outside terminals are unchanged, and Ctrl+B keeps its existing runtime behavior.
+- **desktop/** - system telemetry, virtualized three-column Files view, a project files/Git changes rail, and on-demand Activity and Task Manager panels. Project listings are bounded and use filesystem notifications; the Changes view reuses the existing source-control snapshot and refreshes only while visible. The toolbelt lists live sessions and app-managed background jobs. Compact layouts preserve mounted sessions. Connections, its native collector/dependencies, and public-IP lookups have been removed. The Task Manager lives in `src/modules/system/` and talks only to `system_monitor_*` commands; it has per-subsystem views (overview, cpu, gpu, memory, storage, network, sensors, processes) with 60-sample graphs, and derives disk throughput from the cumulative counters on the frontend because the native counters refresh every five seconds. See `docs/architecture/system-task-manager.md`.
+- **shortcuts/** - keymap registry (`shortcuts.ts`) + `useGlobalShortcuts`. Handlers live in `App.tsx` and are passed in by id (`tab.new`, `ai.toggle`, …). `metaKey || ctrlKey` for cross-platform Cmd/Ctrl. Ctrl+C/V/X are handled inside `GhosttyInputController` (selection-aware), so the registry never steals them from terminals; the other plain Ctrl+letter bindings in the curated set (`Z,A,D,E,F,K,L,N,P,R,U,W,Y`) still defer to a focused terminal so readline keys reach the shell. Ctrl+Shift/Cmd chords and the keymap outside terminals are unchanged, and Ctrl+B keeps its existing runtime behavior.
 - **settings/** - settings store (`store.ts` via `tauri-plugin-store`), preferences hook, settings window opener.
 - **sidebar/** - activity bar + collapsible side panels (explorer, source control, git history).
 - **source-control/** - git status / stage / commit panel and diff workflow.
