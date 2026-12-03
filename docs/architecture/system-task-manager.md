@@ -35,7 +35,7 @@ One tab per subsystem, plus the process table:
 | Storage | Aggregate read/write throughput graphs, then per-device capacity, live throughput, cumulative counters, filesystem, kind, and removability. |
 | Network | Aggregate download/upload graphs, then per-interface rates, cumulative totals, link speed, MAC address, and operational state. |
 | Sensors | Every thermal component the OS labels, with max and critical thresholds, plus power, fan, and voltage rows that stay Unavailable. |
-| Processes | Process table with filtering, sorting, row details, end task, force kill, and efficiency mode. |
+| Processes | Process table with filtering, sorting, row details, per-process CPU, memory and GPU usage, end task, force kill, and efficiency mode. |
 
 A metric that an OS does not report renders "Unavailable" with the reason in
 its tooltip; a genuine zero still renders as 0%.
@@ -71,8 +71,13 @@ capability flag with a human-readable reason:
   elapsed, so the UI never divides a counter by zero.
 - Every percentage is clamped and checked for finiteness.
 
-GPU clocks, fan speed, power draw, and RAM speed/type are intentionally absent:
-sysinfo does not expose them cross-platform, and inventing them is not allowed.
+Per-process GPU usage comes from sysinfo's GPU engine counters, which only
+Windows reports today; elsewhere the column shows `--` while a real zero still
+renders as `0.0%`.
+
+GPU clocks, fan speed, power draw, voltage, and RAM speed/type are intentionally
+absent: sysinfo does not expose them cross-platform, and inventing them is not
+allowed. The Sensors view states that rather than showing placeholders.
 
 ## Throughput derivation
 
@@ -117,11 +122,15 @@ action, not something an AI tool can call.
 - Windows: efficiency mode sets `IDLE_PRIORITY_CLASS` via
   `SetPriorityClass(PROCESS_SET_INFORMATION)`; graceful end-task posts
   `WM_CLOSE` (a windowless process returns a clear error, use force kill).
+  Per-process GPU usage is available here through the GPU engine counters.
 - Unix: efficiency mode sets nice 19; restoring to 0 may be refused for
   unprivileged targets and that refusal is surfaced verbatim.
 - Linux/macOS GPU usage comes from sysinfo's platform backends. Windows uses
   DXGI. Drivers that do not expose usage leave the field null; identity and
-  memory may still be available.
+  memory may still be available. sysinfo 0.40 returns `Result` from
+  `System::host_name`, `name`, `os_version`, `kernel_version`, and `uptime`, so
+  the snapshot maps failures to `null` values (uptime to 0) instead of
+  inventing text.
 
 ## Verification
 

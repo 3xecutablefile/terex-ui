@@ -68,8 +68,9 @@ need one manual installation of Tarex UI 0.1.0 or later.
   MEMORY, STORAGE, NETWORK, SENSORS, and PROCESSES. Each view has live numbers,
   60-sample graphs, and per-component detail (per-thread usage, per-adapter GPU
   usage and memory, per-device disk throughput, per-interface network rates, and
-  every thermal sensor the OS labels). Right-click a process to end it, force
-  kill it, or switch on efficiency mode (lowest priority); **+ NEW TASK** starts
+  every thermal sensor the OS labels). The process table shows CPU, memory, and
+  GPU usage where the OS exposes it. Right-click a process to end it, force kill
+  it, or switch on efficiency mode (lowest priority); **+ NEW TASK** starts
   a program with arguments and an optional working directory, without a shell.
   Anything the OS does not report shows Unavailable with the reason. GPU and
   process handles are created when the panel opens and released when it closes.

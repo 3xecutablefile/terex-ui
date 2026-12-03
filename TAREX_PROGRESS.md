@@ -67,8 +67,9 @@ Baseline results (2026-11-19, after repository recovery and WASM rebuild):
       full process list, end task / force kill, per-process efficiency mode, and
       start-new-task without a shell. Dedicated OVERVIEW, CPU, GPU, MEMORY,
       STORAGE, NETWORK, SENSORS, and PROCESSES views with 60-sample live graphs,
-      per-thread meters, per-adapter GPU sections, per-device disk throughput,
-      per-interface network rates, and a sensor inventory. Disk throughput is
+      per-thread meters, per-adapter GPU sections, per-process GPU usage where
+      the OS exposes counters, per-device disk throughput, per-interface network
+      rates, and a sensor inventory. Disk throughput is
       derived in `model.ts` from the cumulative counters because the native
       counters refresh every five seconds. Unsupported metrics show Unavailable
       with a reason; GPU/process handles are released when the panel closes, so
