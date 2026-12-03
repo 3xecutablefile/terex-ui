@@ -95,11 +95,11 @@ impl Monitor {
             self.details_sampled = Some(Instant::now());
         }
         Snapshot {
-            hostname: System::host_name().unwrap_or_else(|| "localhost".into()),
-            os: System::name().unwrap_or_else(|| std::env::consts::OS.into()),
+            hostname: System::host_name().unwrap_or_else(|_| "localhost".into()),
+            os: System::name().unwrap_or_else(|_| std::env::consts::OS.into()),
             kernel: System::kernel_version().unwrap_or_default(),
             architecture: std::env::consts::ARCH.into(),
-            uptime: System::uptime(),
+            uptime: System::uptime().unwrap_or(0),
             cpu_name: self
                 .system
                 .cpus()

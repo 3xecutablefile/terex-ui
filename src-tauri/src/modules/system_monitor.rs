@@ -180,6 +180,9 @@ pub struct ProcessInfo {
     cpu: f32,
     memory: u64,
     virtual_memory: u64,
+    /// Summed usage of every GPU, so it can exceed 100% like process CPU. The
+    /// OS only reports this on Windows; elsewhere it stays `None`.
+    gpu: Option<f32>,
     status: String,
     user: Option<String>,
     started: u64,
@@ -260,12 +263,12 @@ impl Monitor {
             networks: self.net_info.clone(),
             components: self.component_info.clone(),
             system: SystemInfo {
-                hostname: System::host_name(),
-                os: System::name(),
-                os_version: System::os_version(),
-                kernel: System::kernel_version(),
+                hostname: System::host_name().ok(),
+                os: System::name().ok(),
+                os_version: System::os_version().ok(),
+                kernel: System::kernel_version().ok(),
                 architecture: std::env::consts::ARCH.to_owned(),
-                uptime: System::uptime(),
+                uptime: System::uptime().unwrap_or(0),
                 load_average,
             },
             capabilities: self.capabilities(),
@@ -287,6 +290,7 @@ impl Monitor {
             ProcessRefreshKind::nothing()
                 .with_cpu()
                 .with_memory()
+                .with_gpu_usage()
                 .with_user(UpdateKind::OnlyIfNotSet)
                 .with_exe(UpdateKind::OnlyIfNotSet),
         );
@@ -306,6 +310,7 @@ impl Monitor {
                     cpu: finite_load(process.cpu_usage()),
                     memory: process.memory(),
                     virtual_memory: process.virtual_memory(),
+                    gpu: process.gpu_usage().map(finite_load),
                     status: status_label(process.status()),
                     user: process.user_id().and_then(|id| {
                         users
@@ -811,7 +816,7 @@ fn validate_program(program: &str) -> Result<String, String> {
     if program.len() > 4_096 {
         return Err("The program path is too long.".to_owned());
     }
-    if program.contains('\0') || program.contains(['\n', '\r']) {
+    if program.contains('\0') || program.contains(&['\n', '\r'][..]) {
         return Err("The program path contains control characters.".to_owned());
     }
     Ok(program.to_owned())
@@ -936,7 +941,8 @@ mod tests {
         assert_eq!(validate_program(" notepad ").unwrap(), "notepad");
         assert!(validate_args(&["ok".to_owned()]).is_ok());
         assert!(validate_args(&["bad\0arg".to_owned()]).is_err());
-        assert!(validate_args(&["x".to_owned(); MAX_START_ARGS + 1]).is_err());
+        let too_many = vec!["x".to_owned(); MAX_START_ARGS + 1];
+        assert!(validate_args(&too_many).is_err());
     }
 
     #[test]
