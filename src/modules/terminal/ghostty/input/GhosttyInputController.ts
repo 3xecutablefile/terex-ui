@@ -139,6 +139,8 @@ export type GhosttyInputControllerOptions = {
   readonly cellSize: () => { width: number; height: number };
   readonly onData: (bytes: Uint8Array) => void;
   readonly onCopy: () => boolean;
+  /** Clears the grid selection after a successful cut. */
+  readonly onCut?: () => void;
   readonly getSelection?: () => string | null;
   readonly onPaste?: (text: string) => boolean;
   readonly onClipboardError?: (error: unknown) => void;
@@ -172,6 +174,7 @@ export class GhosttyInputController {
           input: options.input,
           target: options.pointerTarget,
           getSelection: options.getSelection,
+          onCut: () => this.clearSelection(),
           mouseTracking: () => options.model.modes().mouseTracking,
           isMac: this.isMac,
         })
@@ -204,6 +207,19 @@ export class GhosttyInputController {
       "paste",
       false,
     );
+  }
+
+  private copySelection(cut: boolean): boolean {
+    if (!this.options.getSelection?.()) return false;
+    if (!this.options.onCopy()) return false;
+    if (cut) this.clearSelection();
+    return true;
+  }
+
+  private clearSelection(): void {
+    if (this.options.onCut) this.options.onCut();
+    else this.options.model.setSelection?.(null);
+    this.nativeSelection?.reset();
   }
 
   private async pasteClipboard(): Promise<void> {
@@ -259,12 +275,33 @@ export class GhosttyInputController {
     )
       return;
 
-    if (isPasteShortcut(event, this.isMac)) {
+    if (
+      isPasteShortcut(event, this.isMac) ||
+      isPlainCtrlPaste(event, this.isMac)
+    ) {
       consume(event);
       void this.pasteClipboard();
       return;
     }
+    if (isCutShortcut(event, this.isMac)) {
+      if (this.copySelection(true)) {
+        consume(event);
+        return;
+      }
+    }
+    // Cmd+C and Ctrl+Shift+C keep calling the copy handler even without a
+    // selection getter; the handler itself reports whether it copied.
     if (isCopyShortcut(event, this.isMac) && this.options.onCopy()) {
+      consume(event);
+      return;
+    }
+    // Windows/Linux terminals copy on plain Ctrl+C only when text is selected;
+    // otherwise Ctrl+C stays the interrupt for the running program.
+    if (
+      !this.isMac &&
+      isPlainCtrlKey(event, "KeyC") &&
+      this.copySelection(false)
+    ) {
       consume(event);
       return;
     }
@@ -709,6 +746,30 @@ function isPasteShortcut(event: KeyboardEvent, isMac: boolean): boolean {
     !event.altKey &&
     !event.metaKey &&
     event.code === "KeyV"
+  );
+}
+
+/** Windows Terminal-style Ctrl+V paste; Ctrl+Shift+V keeps working too. */
+function isPlainCtrlPaste(event: KeyboardEvent, isMac: boolean): boolean {
+  return !isMac && isPlainCtrlKey(event, "KeyV");
+}
+
+function isCutShortcut(event: KeyboardEvent, isMac: boolean): boolean {
+  if (isMac) {
+    return (
+      event.metaKey && !event.ctrlKey && !event.altKey && event.code === "KeyX"
+    );
+  }
+  return isPlainCtrlKey(event, "KeyX");
+}
+
+function isPlainCtrlKey(event: KeyboardEvent, code: string): boolean {
+  return (
+    event.ctrlKey &&
+    !event.shiftKey &&
+    !event.altKey &&
+    !event.metaKey &&
+    event.code === code
   );
 }
 

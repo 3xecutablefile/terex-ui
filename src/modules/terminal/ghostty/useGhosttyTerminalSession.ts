@@ -1022,6 +1022,7 @@ function createGhosttyInput(
       void writeTerminalClipboard(text).catch(() => {});
       return true;
     },
+    onCut: () => surface.clearSelection(),
   });
 }
 

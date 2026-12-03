@@ -135,6 +135,23 @@ describe("findTriggeredShortcut terminal deferral", () => {
     ).toMatchObject({ id: "sidebar.toggle" });
   });
 
+  it("never claims the clipboard keys, so native copy/paste/cut still work", () => {
+    for (const codes of [
+      { key: "c", code: "KeyC" },
+      { key: "v", code: "KeyV" },
+      { key: "x", code: "KeyX" },
+    ]) {
+      for (const modifier of [{ ctrlKey: true }, { metaKey: true }]) {
+        expect(
+          findTriggeredShortcut(inside({ ...codes, ...modifier }), {}),
+        ).toBeNull();
+        expect(
+          findTriggeredShortcut(outside({ ...codes, ...modifier }), {}),
+        ).toBeNull();
+      }
+    }
+  });
+
   it("still fires the whole keymap outside a terminal", () => {
     expect(
       findTriggeredShortcut(
