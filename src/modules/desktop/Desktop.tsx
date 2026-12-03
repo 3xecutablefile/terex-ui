@@ -22,6 +22,7 @@ import {
 import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
 
 const ActivityPanel = lazy(() => import("@/modules/desktop/ActivityPanel").then((module) => ({ default: module.ActivityPanel })));
+const SystemMonitor = lazy(() => import("@/modules/system/SystemMonitor").then((module) => ({ default: module.SystemMonitor })));
 
 type Props = {
   children: ReactNode;
@@ -35,6 +36,8 @@ type Props = {
   activeLeafId: number | null;
   activityOpen: boolean;
   onActivityChange: (open: boolean) => void;
+  systemOpen: boolean;
+  onSystemChange: (open: boolean) => void;
   onActivateSession: (tabId: number, leafId: number) => void;
   onOpenAi: () => void;
   zen: boolean;
@@ -63,6 +66,7 @@ export function Desktop(props: Props) {
   const [nativeEditMenu, setNativeEditMenu] = useState(false);
   const [selection, setSelection] = useState("");
   const activityButton = useRef<HTMLButtonElement>(null);
+  const taskButton = useRef<HTMLButtonElement>(null);
   // Workspace restore semantics: opening the AI panel captures the current
   // FILES/WORKSPACE mode and switches to WORKSPACE; closing the panel puts it
   // back — unless the user changed the mode manually while AI was open.
@@ -92,9 +96,16 @@ export function Desktop(props: Props) {
   }, []);
   const activityOpen = props.activityOpen && !props.zen;
   const activityExclusive = activityOpen && compact;
+  const taskOpen = props.systemOpen && !props.zen;
+  const taskExclusive = taskOpen && compact;
+  const exclusive = activityExclusive || taskExclusive;
   const closeActivity = () => {
     props.onActivityChange(false);
     requestAnimationFrame(() => activityButton.current?.focus());
+  };
+  const closeTasks = () => {
+    props.onSystemChange(false);
+    requestAnimationFrame(() => taskButton.current?.focus());
   };
   const telemetry = useTelemetry(!props.zen);
   const files = useDesktopFiles(
@@ -105,7 +116,7 @@ export function Desktop(props: Props) {
     },
     props.scopeKey,
     props.onNavigate,
-    fileMode && !props.zen && !activityExclusive,
+    fileMode && !props.zen && !exclusive,
   );
   useEffect(() => {
     if (!props.terminalActive) setFileModeState(false);
@@ -181,6 +192,9 @@ export function Desktop(props: Props) {
               <button ref={activityButton} type="button" aria-expanded={activityOpen} aria-controls="tarex-activity-panel" onClick={() => props.onActivityChange(!activityOpen)}>
                 ACTIVITY
               </button>
+              <button ref={taskButton} type="button" aria-expanded={taskOpen} aria-controls="tarex-task-panel" onClick={() => props.onSystemChange(!taskOpen)}>
+                TASKS
+              </button>
               <button type="button" onClick={props.onCommands}>
                 COMMANDS
               </button>
@@ -196,13 +210,14 @@ export function Desktop(props: Props) {
               className="tarex-workspace"
               data-file-mode={fileMode && !props.zen}
               data-activity-exclusive={activityExclusive}
+              data-task-exclusive={taskExclusive}
             >
-              <div className="tarex-workspace-main" inert={activityExclusive} aria-hidden={activityExclusive}>
+              <div className="tarex-workspace-main" inert={exclusive} aria-hidden={exclusive}>
               <div
                 className="tarex-workspace-content"
                 inert={fileMode && !props.zen}
               >
-                <WorkspaceVisibility.Provider value={(!fileMode || props.zen) && !activityExclusive}>
+                <WorkspaceVisibility.Provider value={(!fileMode || props.zen) && !exclusive}>
                   <OpenFilesView.Provider value={() => setFileMode(true)}>
                     {props.children}
                   </OpenFilesView.Provider>
@@ -261,6 +276,11 @@ export function Desktop(props: Props) {
                 </div>
               )}
               </div>
+              {taskOpen && (
+                <Suspense fallback={<div className="tarex-activity-loading-panel" role="status">Loading Task Manager…</div>}>
+                  <SystemMonitor cwd={props.cwd} onClose={closeTasks} />
+                </Suspense>
+              )}
               {activityOpen && (
                 <Suspense fallback={<div className="tarex-activity-loading-panel" role="status">Loading Activity…</div>}>
                   <ActivityPanel

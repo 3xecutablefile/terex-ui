@@ -253,6 +253,7 @@ pub fn run() {
         .manage(pty::PtyState::default())
         .plugin(tauri_plugin_dialog::init())
         .manage(modules::dashboard::DashboardState::default())
+        .manage(modules::system_monitor::SystemMonitorState::default())
         .manage(modules::terminal_clipboard::TerminalClipboardState::default())
         .manage(modules::process_control::ProcessControlState::default())
         .manage(modules::window_presentation::WindowPresentationState::default())
@@ -278,6 +279,11 @@ pub fn run() {
             modules::terminal_clipboard::terminal_clipboard_read,
             modules::shared_storage::shared_storage_paths,
             modules::dashboard::dashboard_snapshot,
+            modules::system_monitor::system_monitor_summary,
+            modules::system_monitor::system_monitor_processes,
+            modules::system_monitor::system_monitor_close,
+            modules::system_monitor::system_monitor_efficiency,
+            modules::system_monitor::system_monitor_start_process,
             modules::keyboard::keyboard_layout,
             modules::process_control::suspended_processes,
             modules::process_control::control_process,

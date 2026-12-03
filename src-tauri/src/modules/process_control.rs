@@ -99,7 +99,7 @@ fn protection_reason(pid: u32, name: &str, ancestors: &[u32]) -> Option<String> 
     None
 }
 
-fn checked_process(pid: u32, started: u64) -> Result<String, String> {
+pub(crate) fn checked_process(pid: u32, started: u64) -> Result<String, String> {
     if let Some(reason) = pid_protection(pid, std::process::id()) {
         return Err(reason);
     }
@@ -107,7 +107,7 @@ fn checked_process(pid: u32, started: u64) -> Result<String, String> {
         return Err("protected: process start time unavailable".into());
     }
     let id = Pid::from_u32(pid);
-    let mut system = System::new();
+    let mut system = System::new().map_err(|error| error.to_string())?;
     system.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
     let process = system.process(id).ok_or("Process has exited")?;
     if process.start_time() != started {
@@ -456,7 +456,9 @@ mod tests {
     #[test]
     fn live_tarex_parent_is_protected() {
         let self_pid = std::process::id();
-        let mut system = System::new();
+        let Ok(mut system) = System::new() else {
+            return;
+        };
         system.refresh_processes_specifics(
             ProcessesToUpdate::All,
             true,

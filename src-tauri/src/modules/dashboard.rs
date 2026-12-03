@@ -3,16 +3,11 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use sysinfo::{Disks, ProcessRefreshKind, ProcessesToUpdate, System};
 
-pub struct DashboardState(Arc<Mutex<Monitor>>);
+pub struct DashboardState(Arc<Mutex<Option<Monitor>>>);
 
 impl Default for DashboardState {
     fn default() -> Self {
-        Self(Arc::new(Mutex::new(Monitor {
-            system: System::new(),
-            disks: Disks::new(),
-            details_sampled: None,
-            processes: Vec::new(),
-        })))
+        Self(Arc::new(Mutex::new(None)))
     }
 }
 
@@ -59,6 +54,15 @@ struct Disk {
 }
 
 impl Monitor {
+    fn new() -> Result<Self, String> {
+        Ok(Self {
+            system: System::new().map_err(|error| error.to_string())?,
+            disks: Disks::new().map_err(|error| error.to_string())?,
+            details_sampled: None,
+            processes: Vec::new(),
+        })
+    }
+
     fn snapshot(&mut self) -> Snapshot {
         self.system.refresh_cpu_usage();
         self.system.refresh_memory();
@@ -131,10 +135,15 @@ pub async fn dashboard_snapshot(
 ) -> Result<Snapshot, String> {
     let monitor = state.0.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        monitor
-            .lock()
-            .map_err(|e| e.to_string())
-            .map(|mut m| {if force_details.unwrap_or(false){m.details_sampled=None;}m.snapshot()})
+        let mut guard = monitor.lock().map_err(|e| e.to_string())?;
+        if guard.is_none() {
+            *guard = Some(Monitor::new()?);
+        }
+        let monitor = guard.as_mut().ok_or("Dashboard is unavailable")?;
+        if force_details.unwrap_or(false) {
+            monitor.details_sampled = None;
+        }
+        Ok(monitor.snapshot())
     })
     .await
     .map_err(|e| e.to_string())?
@@ -147,10 +156,12 @@ mod tests {
     #[test]
     fn native_snapshot_has_bounded_processes_and_finite_rates() {
         let state = DashboardState::default();
-        let s = state.0.lock().unwrap().snapshot();
-        let details_sampled = state.0.lock().unwrap().details_sampled;
-        state.0.lock().unwrap().snapshot();
-        assert_eq!(state.0.lock().unwrap().details_sampled, details_sampled);
+        let mut guard = state.0.lock().unwrap();
+        let monitor = guard.get_or_insert_with(|| Monitor::new().unwrap());
+        let s = monitor.snapshot();
+        let details_sampled = monitor.details_sampled;
+        monitor.snapshot();
+        assert_eq!(monitor.details_sampled, details_sampled);
         assert!(s.processes.len() <= 5);
         assert!(s.memory_used <= s.memory_total);
         assert!(s.cpu_name.as_deref().is_none_or(|b| !b.trim().is_empty()));

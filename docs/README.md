@@ -18,6 +18,8 @@ If a guide conflicts with `TAREX.md`, `TAREX.md` wins.
 - [Terminal renderer pool](architecture/terminal-renderer-pool.md) - persistent Ghostty models, bounded presentation leases, and renderer recovery.
 - [Ghostty WebGL renderer](architecture/ghostty-webgl-renderer.md) - adapted xterm.js renderer, Ghostty model boundary, renderer pooling, and rollout gates.
 - [CLI control plane](architecture/cli-control.md) - bundled CLI, authenticated local protocol, caller targeting, packaging, and current platform limits.
+- [Task Manager](architecture/system-task-manager.md) - native telemetry, capability/unavailable handling, GPU handle lifetime, process actions, and the no-shell start boundary.
+- [Windows code signing](architecture/windows-code-signing.md) - SignPath Foundation signing, build ordering, and repository setup.
 
 ## Terminal migration and validation
 

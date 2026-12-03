@@ -859,10 +859,14 @@ export default function App() {
 
   const [zenMode, setZenMode] = useState(false);
   const [activityOpen, setActivityOpen] = useState(false);
+  const [systemOpen, setSystemOpen] = useState(false);
   const toggleActivity = useCallback(() => {
     const next = zenMode || !activityOpen;
     setActivityOpen(next);
-    if (next) setZenMode(false);
+    if (next) {
+      setZenMode(false);
+      setSystemOpen(false);
+    }
     else requestAnimationFrame(() => {
       const tab = tabsRef.current.find((entry) => entry.id === activeIdRef.current);
       if (tab?.kind === "terminal") focusLeafInput(tab.activeLeafId);
@@ -1401,7 +1405,15 @@ export default function App() {
             tabs={tabs}
             activeLeafId={activeLeafId}
             activityOpen={activityOpen}
-            onActivityChange={setActivityOpen}
+            onActivityChange={(open) => {
+              setActivityOpen(open);
+              if (open) setSystemOpen(false);
+            }}
+            systemOpen={systemOpen}
+            onSystemChange={(open) => {
+              setSystemOpen(open);
+              if (open) setActivityOpen(false);
+            }}
             onActivateSession={activateAgentTarget}
             onOpenAi={onActivateLocalAgent}
             zen={zenMode}

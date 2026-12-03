@@ -4,6 +4,7 @@ pub mod app_menu;
 pub mod control;
 pub mod dashboard;
 pub mod keyboard;
+pub mod system_monitor;
 pub mod terminal_clipboard;
 pub mod process_control;
 pub mod fs;
