@@ -47,3 +47,6 @@ credentials.json
 *.p12
 *.pfx
 .npmrc
+
+# Agent tooling state (project id, local session data)
+.freebuff/
