@@ -51,12 +51,24 @@ jobs:
             target: x86_64-pc-windows-msvc
             bundles: nsis,msi
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+      # Required by the SignPath connector when reading the uploaded artifact.
+      actions: read
     defaults:
       run:
         shell: bash
     env:
       TAREX_CLI_TARGET: ${{ matrix.target }}
       CARGO_INCREMENTAL: "0"
+      # Windows Authenticode signing is enabled by setting these repository
+      # variables and the SIGNPATH_API_TOKEN secret. Without them the Windows
+      # installers are published unsigned, exactly as before.
+      SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+      SIGNPATH_ORGANIZATION_ID: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+      SIGNPATH_PROJECT_SLUG: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+      SIGNPATH_SIGNING_POLICY_SLUG: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+      SIGNPATH_ARTIFACT_CONFIGURATION_SLUG: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -89,6 +101,69 @@ jobs:
       - name: Keep AppImage compatible with newer Wayland hosts
         if: runner.os == 'Linux'
         run: bash scripts/fix-appimage.sh 'src-tauri/target/${{ matrix.target }}/release/bundle/appimage'
+      - name: Stage unsigned Windows installers
+        if: runner.os == 'Windows' && env.SIGNPATH_API_TOKEN != '' && env.SIGNPATH_ORGANIZATION_ID != ''
+        run: |
+          set -euo pipefail
+          bundle='src-tauri/target/${{ matrix.target }}/release/bundle'
+          mapfile -d '' nsis < <(find "$bundle/nsis" -maxdepth 1 -type f -name '*.exe' -print0)
+          mapfile -d '' msi < <(find "$bundle/msi" -maxdepth 1 -type f -name '*.msi' -print0)
+          if [[ ${#nsis[@]} -ne 1 || ${#msi[@]} -ne 1 ]]; then
+            echo "Expected one EXE and one MSI, found ${#nsis[@]} and ${#msi[@]}" >&2
+            exit 1
+          fi
+          rm -rf unsigned-windows signed-windows
+          mkdir -p unsigned-windows
+          cp "${nsis[0]}" unsigned-windows/tarex-setup.exe
+          cp "${msi[0]}" unsigned-windows/tarex.msi
+      - name: Upload unsigned Windows installers to SignPath
+        id: signpath-upload
+        if: runner.os == 'Windows' && env.SIGNPATH_API_TOKEN != '' && env.SIGNPATH_ORGANIZATION_ID != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: windows-unsigned-${{ matrix.target }}-${{ github.run_attempt }}
+          path: unsigned-windows/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+      - name: Sign Windows installers with SignPath Foundation
+        if: runner.os == 'Windows' && env.SIGNPATH_API_TOKEN != '' && env.SIGNPATH_ORGANIZATION_ID != ''
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG }}
+          github-artifact-id: ${{ steps.signpath-upload.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed-windows
+      - name: Install signed Windows installers into the bundle
+        if: runner.os == 'Windows' && env.SIGNPATH_API_TOKEN != '' && env.SIGNPATH_ORGANIZATION_ID != ''
+        run: |
+          set -euo pipefail
+          bundle='src-tauri/target/${{ matrix.target }}/release/bundle'
+          test -s signed-windows/tarex-setup.exe
+          test -s signed-windows/tarex.msi
+          mapfile -d '' nsis < <(find "$bundle/nsis" -maxdepth 1 -type f -name '*.exe' -print0)
+          mapfile -d '' msi < <(find "$bundle/msi" -maxdepth 1 -type f -name '*.msi' -print0)
+          cp signed-windows/tarex-setup.exe "${nsis[0]}"
+          cp signed-windows/tarex.msi "${msi[0]}"
+      - name: Verify Windows Authenticode signatures
+        if: runner.os == 'Windows' && env.SIGNPATH_API_TOKEN != '' && env.SIGNPATH_ORGANIZATION_ID != ''
+        shell: pwsh
+        run: |
+          $bundle = 'src-tauri/target/${{ matrix.target }}/release/bundle'
+          $files = @(Get-ChildItem "$bundle/nsis" -Filter *.exe -File) + @(Get-ChildItem "$bundle/msi" -Filter *.msi -File)
+          if ($files.Count -ne 2) { throw "Expected 2 Windows installers, found $($files.Count)" }
+          foreach ($file in $files) {
+            $signature = Get-AuthenticodeSignature -FilePath $file.FullName
+            if ($signature.Status -ne 'Valid') {
+              throw "$($file.Name) is not validly signed: $($signature.Status) $($signature.StatusMessage)"
+            }
+            Write-Host "Signed: $($file.Name) - $($signature.SignerCertificate.Subject)"
+          }
       - name: Collect installers
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -131,6 +206,7 @@ jobs:
           COMMIT: ${{ github.sha }}
           BUILD: ${{ github.run_number }}
           ATTEMPT: ${{ github.run_attempt }}
+          WINDOWS_SIGNING: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' && vars.SIGNPATH_PROJECT_SLUG != '' }}
         run: |
           set -euo pipefail
           for ext in dmg app.tar.gz AppImage deb rpm exe msi; do
@@ -138,6 +214,11 @@ jobs:
           done
           test -s latest.json
           test -s SHA256SUMS
+          if [[ "$WINDOWS_SIGNING" == "true" ]]; then
+            signing_note="Windows installers are Authenticode-signed by the SignPath Foundation."
+          else
+            signing_note="Windows installers do not have Authenticode signing."
+          fi
           tag="build-$BUILD-$ATTEMPT"
           notes="$(mktemp)"
           cat > "$notes" <<EOF
@@ -150,7 +231,7 @@ jobs:
 
           Automatic updates are available for macOS, Windows, and the Linux AppImage. Update packages are signed and bound to their release version. Save work and finish terminal commands before installing from the app.
 
-          macOS app bundles use ad-hoc signing and are not notarized; Windows installers do not have Authenticode signing. DEB/RPM users should install the matching package manually.
+          macOS app bundles use ad-hoc signing and are not notarized. $signing_note DEB/RPM users should install the matching package manually.
           EOF
           mapfile -d '' assets < <(find . -maxdepth 1 -type f -print0)
           head="$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)"
