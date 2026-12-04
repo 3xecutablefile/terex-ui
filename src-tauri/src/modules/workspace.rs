@@ -859,7 +859,7 @@ printf %s "$shell""#;
     Ok(normalize_wsl_value(out, "/bin/sh"))
 }
 
-#[cfg(all(test, windows))]
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -881,11 +881,13 @@ mod tests {
         assert!(error.contains("protected directory"), "got: {error}");
     }
 
+    #[cfg(windows)]
     #[test]
     fn decode_command_output_reads_plain_utf8() {
         assert_eq!(decode_command_output(b"hello world"), "hello world");
     }
 
+    #[cfg(windows)]
     #[test]
     fn decode_command_output_strips_utf16le_bom() {
         // BOM (FF FE) followed by "hi" as little-endian UTF-16.
@@ -893,6 +895,7 @@ mod tests {
         assert_eq!(decode_command_output(&bytes), "hi");
     }
 
+    #[cfg(windows)]
     #[test]
     fn decode_command_output_detects_bomless_utf16le() {
         // "test" as little-endian UTF-16, no BOM; the odd-position NULs trip the
@@ -901,6 +904,7 @@ mod tests {
         assert_eq!(decode_command_output(&bytes), "test");
     }
 
+    #[cfg(windows)]
     #[test]
     fn decode_command_output_keeps_ascii_without_nuls_as_utf8() {
         assert_eq!(decode_command_output(b"C:\\Users"), "C:\\Users");
@@ -935,6 +939,7 @@ mod tests {
         assert!(!is_safe_distro_name(".hidden"));
     }
 
+    #[cfg(windows)]
     #[test]
     fn wsl_path_to_unc_blocks_traversal_distro() {
         // Malicious distro name must produce a path that is_dir() will reject,
@@ -945,6 +950,7 @@ mod tests {
         assert!(!s.contains("\\..\\"), "got: {s}");
     }
 
+    #[cfg(windows)]
     #[test]
     fn wsl_path_to_unc_accepts_valid_distro() {
         let p = wsl_path_to_unc("Ubuntu", "/etc/hosts");
@@ -961,6 +967,7 @@ mod tests {
         );
     }
 
+    #[cfg(windows)]
     #[test]
     fn resolve_path_maps_wsl_paths_to_host() {
         let workspace = WorkspaceEnv::Wsl {
@@ -972,11 +979,13 @@ mod tests {
         );
     }
 
+    #[cfg(windows)]
     #[test]
     fn wsl_drvfs_root_maps_to_windows_drive() {
         assert_eq!(wsl_drvfs_to_windows("/mnt/c"), Some(PathBuf::from(r"C:\")));
     }
 
+    #[cfg(windows)]
     #[test]
     fn wsl_drvfs_child_maps_to_windows_drive() {
         assert_eq!(
@@ -985,12 +994,14 @@ mod tests {
         );
     }
 
+    #[cfg(windows)]
     #[test]
     fn wsl_drvfs_rejects_non_drive_mounts() {
         assert_eq!(wsl_drvfs_to_windows("/mnt/wsl"), None);
         assert_eq!(wsl_drvfs_to_windows("/home/vinicios"), None);
     }
 
+    #[cfg(windows)]
     #[test]
     fn normalize_wsl_value_uses_last_nonempty_line() {
         assert_eq!(
@@ -999,6 +1010,7 @@ mod tests {
         );
     }
 
+    #[cfg(windows)]
     #[test]
     fn normalize_wsl_value_falls_back_when_empty() {
         assert_eq!(normalize_wsl_value(" \n".into(), "/bin/sh"), "/bin/sh");
