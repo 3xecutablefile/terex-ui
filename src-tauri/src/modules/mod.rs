@@ -17,6 +17,7 @@ pub mod pty;
 pub mod secrets;
 pub mod shared_storage;
 pub mod shell;
+pub mod system_monitor;
 pub mod terminal_clipboard;
 pub mod vibrancy;
 pub mod window_presentation;
