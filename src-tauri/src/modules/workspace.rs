@@ -910,6 +910,7 @@ mod tests {
         assert_eq!(decode_command_output(b"C:\\Users"), "C:\\Users");
     }
 
+    #[cfg(windows)]
     #[test]
     fn distro_validator_accepts_real_names() {
         assert!(is_safe_distro_name("Ubuntu"));
@@ -919,6 +920,7 @@ mod tests {
         assert!(is_safe_distro_name("openSUSE-Tumbleweed"));
     }
 
+    #[cfg(windows)]
     #[test]
     fn distro_validator_rejects_path_traversal() {
         assert!(!is_safe_distro_name(".."));
@@ -929,6 +931,7 @@ mod tests {
         assert!(!is_safe_distro_name("foo..bar"));
     }
 
+    #[cfg(windows)]
     #[test]
     fn distro_validator_rejects_special_chars() {
         assert!(!is_safe_distro_name("foo:bar"));
