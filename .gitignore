@@ -13,6 +13,10 @@ dist-ssr
 *.local
 stats.html
 
+# Release outputs generated locally by scripts/release.mjs
+release-assets/
+src-tauri/lcov.info
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

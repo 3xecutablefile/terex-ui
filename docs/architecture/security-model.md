@@ -32,11 +32,15 @@ The comparison surface normalizes paths: backslashes to forward slashes, strips 
 
 `checkReadableCanonical` and `checkWritableCanonical` also canonicalize the path and re-check the resolved form so a symlink at an innocent path pointing into `~/.ssh` is caught.
 
-The same rules are re-applied natively by `ensure_writable` in
-`src-tauri/src/modules/workspace.rs`: renderer-supplied paths are canonicalized,
-checked against the sensitive-path list, and required to resolve inside an
-authorized root. File open/save no longer accept a path from the renderer at
-all — `dialog_open_files` / `dialog_save_as` run the native picker in Rust
+The same rules are re-applied natively by `ensure_authorized_path` /
+`ensure_writable_path` in `src-tauri/src/modules/workspace.rs`: renderer-supplied
+paths are canonicalized, checked against `src-tauri/src/modules/fs/protect.rs`,
+and required to resolve inside an authorized root. The rules also apply to
+**search results**: `fs_grep`, `fs_glob`, `fs_search` and `fs_list_files` skip
+any candidate that fails `readable_violation`, so a workspace `.env` or
+`secrets.json` cannot reach model context through a query. File open/save no
+longer accept a path from the renderer at all: `dialog_open_files` /
+`dialog_save_as` run the native picker in Rust
 (`src-tauri/src/modules/dialog.rs`), and `open_path` refuses executable
 payloads (`.app`, `.appex`, extensionless binaries, and known executable
 extensions) before handing anything to the OS opener.
@@ -45,10 +49,14 @@ extensions) before handing anything to the OS opener.
 
 `WorkspaceRegistry` (`src-tauri/src/modules/workspace.rs:20`) tracks directories that PTY spawn, git commands, and AI tools are allowed to operate in.
 
-- `workspace_authorize` adds a directory.
+- `workspace_authorize` adds a directory. It is the one grant the renderer can
+  still request, because folder views must select a project without a dialog;
+  it accepts only an existing directory and refuses protected locations.
 - `authorize_spawn_cwd` rejects a spawn cwd outside an authorized root.
 - `authorize_user_spawn_cwd` registers the user's chosen cwd as a new root instead of rejecting it.
-- The registry is bootstrapped with the launch directory and the user's home directory (`workspace.rs:135`).
+- The registry is bootstrapped with the launch directory only. Home is
+  deliberately not granted: a blanket home grant would make every workspace
+  check a no-op under `$HOME`.
 
 This is the allow side of the file-system boundary. Any new feature that spawns a shell or mutates files outside the current workspace must interact with this registry.
 

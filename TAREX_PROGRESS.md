@@ -99,8 +99,9 @@ Baseline results (2026-11-19, after repository recovery and WASM rebuild):
 
 ## Phase 4 — Security
 
-Findings are documented in `TAREX_SECURITY_AUDIT.md`. All 13 are remediated
-on `tarex-ui/security-remediation-2026-11`; residual risks are listed there.
+Findings are documented in `TAREX_SECURITY_AUDIT.md`. All 14 are remediated as
+of 2026-12-04 and the work is merged into `main`; residual risks are listed
+there.
 
 > **Plan numbering:** the security plan was numbered P2.0–P2.20, but P2.3,
 > P2.13 and P2.20 were never defined for this branch (the sequence skips
@@ -118,7 +119,24 @@ on `tarex-ui/security-remediation-2026-11`; residual risks are listed there.
 - [x] Native plan-mode enforcement (`e6c7901`)
 - [x] Legacy import command quarantine + review UI (`c5f1ba6`)
 - [x] Local-only logging, verbose detail opt-in (`ccce391`)
+- [x] Sensitive files filtered from grep/glob/search results (`11c7701`)
+- [x] Renderer workspace grant narrowed to plain directories (`558c38b`)
 - [x] Tests — see the Verification table in `TAREX_SECURITY_AUDIT.md`
+
+### 2026-12-04 merge and re-audit
+
+- [x] Merged `tarex-ui/security-remediation-2026-11` into `main` on
+      `tarex-ui/audit-2026-12` (`75a1d63`), keeping the Task Manager work; five
+      conflicts resolved by hand (`release.yml`, `dashboard.rs`, `mod.rs`,
+      `TAREX_PROGRESS.md`, `docs/audits/UPSTREAM_SYNC_AUDIT.md`)
+- [x] Repaired the compile errors that had kept every CI and release run red:
+      `Cpu::usage` for sysinfo 0.40, the duplicate `PathBuf` import, the
+      `windows_sys` `BOOL` path, and a duplicate `pub mod` block
+- [x] Frontend green on Windows: typecheck, lint (no new warnings), 1404 tests,
+      production build, size budget
+- [ ] `cargo check` / `cargo test` / `clippy` locally: blocked on this
+      workstation (Application Control blocks build scripts, `os error 4551`);
+      CI is the verifier
 
 ## Phase 5 — Release and CI
 
@@ -212,5 +230,14 @@ on `tarex-ui/security-remediation-2026-11`; residual risks are listed there.
   the Settings toggle surfaces OS refusals honestly.
 - `frame-src` in the CSP still allows `http:`/`https:` for remote previews —
   narrowing it needs a product decision on allowed origins.
+- The `workspace.rs` path-guard test module is gated on
+  `cfg(all(test, windows))`, so those 53 tests only run in the Windows CI job.
+  Splitting the Windows-only helpers out is a follow-up.
+- Directory listings still show that protected paths exist (`~/.ssh` appears in
+  the explorer by name); contents stay unreadable. Hiding names would break
+  ordinary dotfile browsing.
+- Rust compilation cannot be verified on this workstation: the Application
+  Control policy blocks build-script executables (`os error 4551`) for any
+  target directory. Only CI can prove the Rust changes compile and pass.
 - Releases are manual (`workflow_dispatch`) until an automatic trigger is
   wanted again.

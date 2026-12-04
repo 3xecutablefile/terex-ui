@@ -1,7 +1,7 @@
 # Tarex UI — Security Audit and Remediation
 
-Date: 2026-11-11
-Status: remediation complete on `tarex-ui/security-remediation-2026-11`; see Residual risks.
+Date: 2026-11-11 (merged and re-audited 2026-12-04)
+Status: remediation merged into `main` via `tarex-ui/audit-2026-12`; see Residual risks.
 
 ## Threat model
 
@@ -34,7 +34,7 @@ The security boundary must not rely on UI text or prompt instructions. Native co
    - Finding: `workspace_authorize(path)` trusts any renderer-supplied path.
    - Impact: an XSS or compromised renderer can expand its own access.
    - Fix: add native folder/file picker commands that return one-time authorization tokens; `workspace_authorize` only accepts a path proven to come from a native picker or an explicit user confirmation flow.
-   - Status: **fixed** — `workspace_authorize` was replaced by native `dialog_open_files` / `dialog_save_as`, which mint one-time picked-path grants in Rust; the renderer cannot self-authorize.
+   - Status: **partially fixed**: file open/save now requires native `dialog_open_files` / `dialog_save_as`, which mint picked-path grants in Rust. `workspace_authorize` still exists because folder views need to select a project without a dialog; as of 2026-12-04 it accepts only an existing directory and refuses protected locations, so it can no longer widen access to a single file or to `~/.ssh`, `/etc`, `/proc`. A compromised renderer can still grant a normal directory outside the current workspace; see Residual risks.
 
 4. **Arbitrary LSP process execution**
    - Finding: `lsp_spawn` accepts command, args, env, and root from the renderer.
@@ -99,6 +99,12 @@ The security boundary must not rely on UI text or prompt instructions. Native co
     - Fix: keep logs user-local and avoid logging secrets, full environment, or credential values.
     - Status: **fixed** — release builds log only to the app log directory, full LSP command lines/spawn records are `debug`-level, and the crate logs no secrets, environment dumps, or credential values (`TAREX_LOG=debug|trace` opts back in locally).
 
+14. **Sensitive files exposed through search results**
+    - Finding: the native deny-list gated direct reads and writes, but `fs_grep`, `fs_glob`, `fs_search` and `fs_list_files` returned paths and content from an authorized workspace root without applying it. A project `secrets.json`, `*.pem` or `.env` was reachable through an agent search even though opening it was refused.
+    - Impact: credential material could enter model context through search, which is exactly the path the AI tools use.
+    - Fix: every search and listing surface applies `fs::protect::readable_violation` to each candidate before returning it.
+    - Status: **fixed** (2026-12-04): regression tests in `src-tauri/tests/fs_sensitive_paths.rs` cover grep content, glob paths, fuzzy search and the file listing.
+
 ## Verification
 
 Run on macOS on 2026-11-21 against `tarex-ui/security-remediation-2026-11`:
@@ -113,6 +119,20 @@ Run on macOS on 2026-11-21 against `tarex-ui/security-remediation-2026-11`:
 | `pnpm test` | **1392 passed**, 0 failed (194 files) |
 | `pnpm build` | pass |
 | `node --test scripts/release.check.mjs` | 3/3 |
+
+Re-verified on Windows on 2026-12-04, after merging that branch into `main`
+and adding the search-result filtering:
+
+| Check | Result |
+| --- | --- |
+| `pnpm install --frozen-lockfile` | pass |
+| `pnpm check-types` | pass |
+| `pnpm lint` | exit 0, 88 warnings + 1 info (unchanged from baseline) |
+| `pnpm test` | **1404 passed**, 1 skipped (194 files) |
+| `pnpm build` | pass |
+| `pnpm size` | pass (all budgets) |
+| `cargo fmt --all --check` | pass |
+| `cargo test` / `clippy` / `cargo check` | **not run locally**: this workstation's Application Control policy blocks every Rust build-script executable (`os error 4551`). Verification comes from the CI `rust`, `rust-test` and `rustfmt` jobs. |
 
 Test coverage added by this remediation: path/symlink escapes, sensitive-path
 and picked-path rules, Rust-owned file protection, LSP preset allowlist and
@@ -163,5 +183,14 @@ pushed branch rather than this macOS session.
   require clearing the registry; restarting the app clears them.
 - Hardware details may require platform commands; these are fixed-argument,
   read-only, and never accept model/user input.
+- **Directory listings still reveal protected names.** The explorer and
+  `list_directory` show that `~/.ssh` exists (names only); contents remain
+  unreadable. Hiding names as well would break ordinary dotfile browsing, so
+  the boundary is content, not existence.
+- **The workspace path-guard tests are Windows-only.** `workspace.rs` gates its
+  test module on `cfg(all(test, windows))` because it exercises Windows-only
+  helpers, so the path/symlink guard suite runs on the Windows CI job and not
+  on Linux or macOS. Splitting that module is a follow-up; see
+  `audit-results/REPORT.md`.
 - Legacy API key import is explicit and user-confirmed; keys are never logged
   and never leave the OS keychain.
