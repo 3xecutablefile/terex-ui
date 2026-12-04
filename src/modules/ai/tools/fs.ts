@@ -5,6 +5,7 @@ import { native } from "../lib/native";
 import {
   checkReadableCanonical,
   checkWritableCanonical,
+  isSensitiveName,
 } from "../lib/security";
 import { newQueuedEditId, usePlanStore } from "../store/planStore";
 import { resolvePath, type ToolContext } from "./context";
@@ -126,7 +127,11 @@ export function buildFsTools(ctx: ToolContext) {
           const entries = await native.readDir(abs);
           return {
             path: abs,
-            entries: entries.map((e) => ({ name: e.name, kind: e.kind })),
+            // Names are the only thing a listing exposes, so keeping
+            // credential-shaped ones out of model context is the whole fix.
+            entries: entries
+              .filter((e) => !isSensitiveName(e.name))
+              .map((e) => ({ name: e.name, kind: e.kind })),
           };
         } catch (e) {
           return { error: String(e), path: abs };

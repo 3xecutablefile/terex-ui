@@ -12,6 +12,7 @@ const nativeMock = vi.hoisted(() => ({
   aiSetPlanMode: vi.fn(async (active: boolean) => active),
   aiWriteFile: vi.fn(async () => 1),
   aiCreateDir: vi.fn(async () => undefined),
+  readDir: vi.fn(),
 }));
 
 const planMock = vi.hoisted(() => ({
@@ -30,6 +31,7 @@ vi.mock("../lib/security", () => ({
     ok: true as const,
     canonical: path,
   })),
+  isSensitiveName: (name: string) => name === ".env" || name.endsWith(".pem"),
 }));
 
 vi.mock("../store/planStore", () => ({
@@ -81,12 +83,31 @@ async function runCreateDir(input: { path: string }) {
   return execute(input as never, toolOptions);
 }
 
+async function runListDirectory(input: { path: string }) {
+  const execute = tools().list_directory.execute;
+  if (!execute) throw new Error("list_directory tool has no execute");
+  return (await execute(input as never, toolOptions)) as {
+    entries: { name: string }[];
+  };
+}
+
 function expectNoWrites() {
   expect(nativeMock.aiWriteFile).not.toHaveBeenCalled();
   expect(nativeMock.aiCreateDir).not.toHaveBeenCalled();
   expect(nativeMock.writeFile).not.toHaveBeenCalled();
   expect(nativeMock.createDir).not.toHaveBeenCalled();
 }
+
+it("keeps credential-shaped names out of directory listings", async () => {
+  nativeMock.readDir.mockResolvedValueOnce([
+    { name: "src", kind: "dir" },
+    { name: ".env", kind: "file" },
+    { name: "server.pem", kind: "file" },
+  ]);
+
+  const result = await runListDirectory({ path: DIR });
+  expect(result.entries.map((entry) => entry.name)).toEqual(["src"]);
+});
 
 beforeEach(() => {
   vi.clearAllMocks();
