@@ -430,7 +430,7 @@ impl Monitor {
         }
         self.disk_info = info;
         self.disk_info
-            .sort_unstable_by(|a, b| b.total.cmp(&a.total));
+            .sort_unstable_by_key(|disk| std::cmp::Reverse(disk.total));
         self.disks_sampled = Some(Instant::now());
     }
 
@@ -917,7 +917,10 @@ mod tests {
         let mut monitor = Monitor::new().unwrap();
         let processes = monitor.processes();
         assert!(!processes.is_empty());
-        assert!(processes.iter().all(|process| process.pid > 0));
+        // Windows reports the System Idle Process as PID 0, so a positive pid is
+        // required of the list as a whole, not of every entry.
+        assert!(processes.iter().any(|process| process.pid > 0));
+        assert!(processes.iter().all(|process| !process.name.is_empty()));
         assert!(processes
             .iter()
             .all(|process| process.cpu.is_finite() && process.cpu >= 0.0));
