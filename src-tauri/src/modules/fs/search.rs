@@ -5,6 +5,7 @@ use serde::Serialize;
 
 use super::to_canon;
 use super::tree::is_dev_config_file;
+use crate::modules::fs::protect::readable_violation;
 use crate::modules::workspace::{ensure_authorized, resolve_path, WorkspaceEnv, WorkspaceRegistry};
 
 #[derive(Serialize, Clone)]
@@ -129,6 +130,10 @@ pub fn fs_search_impl(
         if path == root_path {
             continue;
         }
+        // Never surface credential-shaped files in fuzzy results.
+        if readable_violation(path).is_some() {
+            continue;
+        }
         let rel = match path.strip_prefix(&root_path) {
             Ok(r) => to_canon(r),
             Err(_) => continue,
@@ -249,6 +254,9 @@ pub fn fs_list_files_impl(
             continue;
         }
         let path = dent.path();
+        if readable_violation(path).is_some() {
+            continue;
+        }
         let rel = match path.strip_prefix(&root_path) {
             Ok(r) => to_canon(r),
             Err(_) => continue,

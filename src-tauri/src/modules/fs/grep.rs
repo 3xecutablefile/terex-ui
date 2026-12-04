@@ -10,6 +10,7 @@ use ignore::{WalkBuilder, WalkState};
 use serde::Serialize;
 
 use super::to_canon;
+use crate::modules::fs::protect::readable_violation;
 use crate::modules::workspace::{ensure_authorized, resolve_path, WorkspaceEnv, WorkspaceRegistry};
 
 const FILE_SIZE_CAP: u64 = 5 * 1024 * 1024;
@@ -110,6 +111,11 @@ fn search_tree(
                 return WalkState::Continue;
             }
             let path = dent.path();
+            // A workspace can hold credential files. Grep is an agent tool, so
+            // the native deny-list applies to results, not just direct reads.
+            if readable_violation(path).is_some() {
+                return WalkState::Continue;
+            }
             let rel = match path.strip_prefix(&root_path) {
                 Ok(r) => to_canon(r),
                 Err(_) => return WalkState::Continue,
@@ -333,6 +339,9 @@ pub fn fs_glob_impl(
             continue;
         }
         let path = dent.path();
+        if readable_violation(path).is_some() {
+            continue;
+        }
         let rel = match path.strip_prefix(&root_path) {
             Ok(r) => to_canon(r),
             Err(_) => continue,
