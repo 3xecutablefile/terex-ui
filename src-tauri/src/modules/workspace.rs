@@ -369,8 +369,27 @@ pub async fn workspace_authorize(
 ) -> Result<String, String> {
     let workspace = WorkspaceEnv::from_option(workspace);
     let resolved = resolve_path(&path, &workspace);
-    let canonical = registry.authorize(&resolved).map_err(|e| e.to_string())?;
+    let canonical = authorize_workspace_root(&registry, &resolved)?;
     Ok(crate::modules::fs::to_canon(&canonical))
+}
+
+/// Renderer-initiated workspace grant, used by the folder views.
+///
+/// Selecting a folder in the UI must not require a native picker, so this grant
+/// stays available to the renderer. It is kept narrow: the target has to be an
+/// existing directory and must not be a protected location, so a grant can
+/// never widen access to a single file or to `~/.ssh`, `/etc`, `/proc`, ...
+fn authorize_workspace_root(registry: &WorkspaceRegistry, path: &Path) -> Result<PathBuf, String> {
+    let canonical = registry
+        .canonicalize_cached(path)
+        .map_err(|e| format!("workspace is not accessible: {e}"))?;
+    if !canonical.is_dir() {
+        return Err("workspace_authorize expects a directory".into());
+    }
+    if let Some(reason) = crate::modules::fs::protect::readable_violation(&canonical) {
+        return Err(reason);
+    }
+    registry.authorize(&canonical).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -843,6 +862,24 @@ printf %s "$shell""#;
 #[cfg(all(test, windows))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn workspace_authorize_only_grants_plain_directories() {
+        let registry = WorkspaceRegistry::default();
+        let dir = tempfile::tempdir().unwrap();
+        assert!(authorize_workspace_root(&registry, dir.path()).is_ok());
+
+        // A single file is not a workspace root.
+        let file = dir.path().join("notes.txt");
+        std::fs::write(&file, b"x").unwrap();
+        assert!(authorize_workspace_root(&registry, &file).is_err());
+
+        // Protected locations stay ungrantable even when they exist.
+        let protected = dir.path().join(".ssh");
+        std::fs::create_dir(&protected).unwrap();
+        let error = authorize_workspace_root(&registry, &protected).unwrap_err();
+        assert!(error.contains("protected directory"), "got: {error}");
+    }
 
     #[test]
     fn decode_command_output_reads_plain_utf8() {
