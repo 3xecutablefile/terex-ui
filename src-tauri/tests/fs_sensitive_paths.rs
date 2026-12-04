@@ -39,7 +39,7 @@ fn glob_skips_sensitive_files_inside_the_workspace() {
 
     let secrets =
         fs_glob_impl("*.pem".into(), fx.root_str(), None, &WorkspaceEnv::Local).expect("glob");
-    assert!(secrets.hits.is_empty(), "{:?}", secrets.hits);
+    assert!(secrets.hits.is_empty(), "glob returned a sensitive path");
 
     let plain =
         fs_glob_impl("*.txt".into(), fx.root_str(), None, &WorkspaceEnv::Local).expect("glob");
@@ -72,7 +72,7 @@ fn fuzzy_search_skips_sensitive_names() {
         Some(true),
     )
     .expect("search");
-    assert!(secret.hits.is_empty(), "{:?}", secret.hits);
+    assert!(secret.hits.is_empty(), "search returned a sensitive path");
 }
 
 #[test]
