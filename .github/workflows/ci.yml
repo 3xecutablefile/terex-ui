@@ -272,6 +272,14 @@ jobs:
 
       - name: Launch smoke test
         shell: bash
+        # WebKitGTK cannot create its compositing or DMA-BUF renderer on a
+        # headless runner with llvmpipe, so the window never loads and no PTY is
+        # spawned. These switches are the documented headless configuration for
+        # WebKitGTK 2.42+, not a relaxation of the test.
+        env:
+          WEBKIT_DISABLE_COMPOSITING_MODE: "1"
+          WEBKIT_DISABLE_DMABUF_RENDERER: "1"
+          LIBGL_ALWAYS_SOFTWARE: "1"
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then
             xvfb-run -a node scripts/smoke-launch.mjs
