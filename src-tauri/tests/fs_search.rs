@@ -309,9 +309,11 @@ fn search_includes_dev_config_dotfiles_by_default() {
     )
     .expect("search");
     let rels: Vec<&str> = env_on.hits.iter().map(|h| h.rel.as_str()).collect();
+    // show_hidden controls dotfile discovery, not the sensitive-path deny-list:
+    // `.env` stays unsearchable because reading it is refused too.
     assert!(
-        rels.contains(&".env"),
-        "show_hidden=true must reveal .env: {rels:?}"
+        !rels.contains(&".env"),
+        "the deny-list must keep .env out even with show_hidden: {rels:?}"
     );
 }
 
