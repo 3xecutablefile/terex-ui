@@ -249,7 +249,8 @@ jobs:
             libgtk-3-dev \
             librsvg2-dev \
             libssl-dev \
-            xvfb
+            xvfb \
+            dbus
 
       - uses: pnpm/action-setup@v6
 
@@ -284,9 +285,11 @@ jobs:
           # hosted runner does not provide; without this the web process dies
           # and the window stays blank. CI only, never shipped.
           WEBKIT_FORCE_SANDBOX: "0"
+          WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS: "1"
+          GDK_BACKEND: "x11"
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then
-            xvfb-run -a node scripts/smoke-launch.mjs
+            dbus-run-session -- xvfb-run -a node scripts/smoke-launch.mjs
           else
             node scripts/smoke-launch.mjs
           fi

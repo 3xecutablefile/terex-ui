@@ -268,6 +268,10 @@ pub fn run() {
         )
         .plugin(tauri_plugin_opener::init())
         .setup(move |_app| {
+            // Startup signal for the headless launch smoke test: a native line
+            // proves the Tauri runtime reached setup even if the webview never
+            // loads on a display-less runner.
+            log::info!("tarex ui started");
             modules::keyboard::install(_app.handle());
             // Mirror the path registry into the asset protocol scope so media
             // previews resolve exactly the paths fs_* would allow. The static
