@@ -166,16 +166,53 @@ fn updater_supported() -> bool {
     !cfg!(target_os = "linux") || std::env::var_os("APPIMAGE").is_some()
 }
 
+/// Logs stay local: the app's own log directory always, stdout only for debug
+/// builds where the developer asked for it. Nothing is ever sent anywhere.
+/// `TAREX_LOG=debug` opts a user into the verbose detail (process paths,
+/// command lines) that is otherwise kept out of the default `info` stream.
+fn log_level() -> tauri_plugin_log::log::LevelFilter {
+    level_from(std::env::var("TAREX_LOG").ok().as_deref())
+}
+
+fn level_from(value: Option<&str>) -> tauri_plugin_log::log::LevelFilter {
+    match value {
+        Some("debug") => tauri_plugin_log::log::LevelFilter::Debug,
+        Some("trace") => tauri_plugin_log::log::LevelFilter::Trace,
+        _ => tauri_plugin_log::log::LevelFilter::Info,
+    }
+}
+
+fn log_targets() -> Vec<tauri_plugin_log::Target> {
+    target_kinds_for(cfg!(debug_assertions))
+        .into_iter()
+        .map(tauri_plugin_log::Target::new)
+        .collect()
+}
+
+fn target_kinds_for(stdout: bool) -> Vec<tauri_plugin_log::TargetKind> {
+    let log_dir = tauri_plugin_log::TargetKind::LogDir { file_name: None };
+    if stdout {
+        vec![tauri_plugin_log::TargetKind::Stdout, log_dir]
+    } else {
+        vec![log_dir]
+    }
+}
+
 #[cfg(test)]
 mod updater_config_tests {
     #[test]
     fn updater_requires_signed_versions_from_the_fork_release_channel() {
-        let config: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
-        let updater: tauri_plugin_updater::Config = serde_json::from_value(config["plugins"]["updater"].clone()).unwrap();
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let updater: tauri_plugin_updater::Config =
+            serde_json::from_value(config["plugins"]["updater"].clone()).unwrap();
         assert!(updater.require_signed_version);
         assert!(!updater.pubkey.is_empty());
         assert_eq!(updater.endpoints.len(), 1);
-        assert_eq!(updater.endpoints[0].as_str(), "https://github.com/Kishir298/tarex-ui/releases/latest/download/latest.json");
+        assert_eq!(
+            updater.endpoints[0].as_str(),
+            "https://github.com/Kishir298/tarex-ui/releases/latest/download/latest.json"
+        );
     }
 }
 
@@ -225,12 +262,30 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(
             tauri_plugin_log::Builder::new()
-                .level(tauri_plugin_log::log::LevelFilter::Info)
+                .level(log_level())
+                .targets(log_targets())
                 .build(),
         )
         .plugin(tauri_plugin_opener::init())
         .setup(move |_app| {
             modules::keyboard::install(_app.handle());
+            // Mirror the path registry into the asset protocol scope so media
+            // previews resolve exactly the paths fs_* would allow. The static
+            // scope in tauri.conf.json no longer grants `**`.
+            let registry = _app.state::<workspace::WorkspaceRegistry>();
+            let handle = _app.handle().clone();
+            registry.set_asset_grant(move |path| {
+                let scope = handle.asset_protocol_scope();
+                let granted = if path.is_dir() {
+                    scope.allow_directory(path, true)
+                } else {
+                    scope.allow_file(path)
+                };
+                if let Err(error) = granted {
+                    log::warn!("asset scope grant for {} failed: {error}", path.display());
+                }
+            });
+            registry.replay_asset_grants();
             #[cfg(target_os = "macos")]
             modules::window_presentation::macos::install(_app.handle());
             if let Err(error) = control::start(_app.handle().clone(), control_for_setup.clone()) {
@@ -263,6 +318,7 @@ pub fn run() {
         .manage(fs::watch::FsWatchState::default())
         .manage(history::HistoryState::default())
         .manage(lsp::LspState::default())
+        .manage(modules::ai_session::AiSessionState::default())
         .manage(fs::grep::ContentSearchState::default())
         .manage({
             let registry = workspace::WorkspaceRegistry::default();
@@ -278,6 +334,8 @@ pub fn run() {
             updater_supported,
             modules::terminal_clipboard::terminal_clipboard_read,
             modules::shared_storage::shared_storage_paths,
+            modules::shared_storage::imported_commands_read,
+            modules::shared_storage::imported_commands_resolve,
             modules::dashboard::dashboard_snapshot,
             modules::system_monitor::system_monitor_summary,
             modules::system_monitor::system_monitor_processes,
@@ -285,6 +343,15 @@ pub fn run() {
             modules::system_monitor::system_monitor_efficiency,
             modules::system_monitor::system_monitor_start_process,
             modules::keyboard::keyboard_layout,
+            modules::dialog::dialog_open_files,
+            modules::dialog::dialog_save_as,
+            modules::dialog::open_path,
+            modules::ai_session::ai_session_create,
+            modules::ai_session::ai_session_set_plan_mode,
+            modules::ai_session::ai_session_plan_mode,
+            modules::ai_session::ai_write_file,
+            modules::ai_session::ai_create_file,
+            modules::ai_session::ai_create_dir,
             modules::process_control::suspended_processes,
             modules::process_control::control_process,
             modules::process_control::efficiency_mode_set,
@@ -388,7 +455,9 @@ pub fn run() {
                 // Servers exit on stdin EOF, but destructors are not guaranteed
                 // on process exit; kill explicitly.
                 tauri::RunEvent::Exit => {
-                    if let Some(state) = app.try_state::<modules::terminal_clipboard::TerminalClipboardState>() {
+                    if let Some(state) =
+                        app.try_state::<modules::terminal_clipboard::TerminalClipboardState>()
+                    {
                         state.cleanup();
                     }
                     // Never leave processes the user suspended in a stopped
@@ -495,5 +564,67 @@ mod launch_target_tests {
     fn settings_float_only_outside_macos() {
         assert!(!settings_always_on_top(true));
         assert!(settings_always_on_top(false));
+    }
+}
+
+#[cfg(test)]
+mod log_config_tests {
+    use super::*;
+
+    #[test]
+    fn default_log_level_is_info_and_only_an_exact_opt_in_lowers_it() {
+        assert!(matches!(
+            level_from(None),
+            tauri_plugin_log::log::LevelFilter::Info
+        ));
+        assert!(matches!(
+            level_from(Some("")),
+            tauri_plugin_log::log::LevelFilter::Info
+        ));
+        assert!(matches!(
+            level_from(Some("info")),
+            tauri_plugin_log::log::LevelFilter::Info
+        ));
+        assert!(matches!(
+            level_from(Some("DEBUG")),
+            tauri_plugin_log::log::LevelFilter::Info
+        ));
+        assert!(matches!(
+            level_from(Some("verbose")),
+            tauri_plugin_log::log::LevelFilter::Info
+        ));
+    }
+
+    #[test]
+    fn verbose_detail_needs_an_explicit_request() {
+        assert!(matches!(
+            level_from(Some("debug")),
+            tauri_plugin_log::log::LevelFilter::Debug
+        ));
+        assert!(matches!(
+            level_from(Some("trace")),
+            tauri_plugin_log::log::LevelFilter::Trace
+        ));
+    }
+
+    #[test]
+    fn release_builds_write_only_to_the_local_log_directory() {
+        let release = target_kinds_for(false);
+        assert_eq!(release.len(), 1);
+        assert!(matches!(
+            release[0],
+            tauri_plugin_log::TargetKind::LogDir { .. }
+        ));
+    }
+
+    #[test]
+    fn debug_builds_also_mirror_to_stdout() {
+        let debug = target_kinds_for(true);
+        assert_eq!(debug.len(), 2);
+        assert!(matches!(debug[0], tauri_plugin_log::TargetKind::Stdout));
+        assert!(matches!(
+            debug[1],
+            tauri_plugin_log::TargetKind::LogDir { .. }
+        ));
     }
 }

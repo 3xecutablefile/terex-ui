@@ -245,7 +245,7 @@ impl Monitor {
                 global_usage: finite_percentage(self.system.global_cpu_usage()),
                 usage: cpus
                     .iter()
-                    .map(|cpu| finite_percentage(cpu.cpu_usage()))
+                    .map(|cpu| finite_percentage(cpu.usage()))
                     .collect(),
                 frequency_mhz,
                 temperature_c,

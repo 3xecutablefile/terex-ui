@@ -106,7 +106,7 @@ impl Monitor {
                 .first()
                 .map(|c| c.brand().to_owned())
                 .filter(|brand| !brand.trim().is_empty()),
-            cpu: self.system.cpus().iter().map(|c| c.cpu_usage()).collect(),
+            cpu: self.system.cpus().iter().map(|c| c.usage()).collect(),
             memory_used: self.system.used_memory(),
             memory_total: self.system.total_memory(),
             swap_used: self.system.used_swap(),
@@ -171,5 +171,4 @@ mod tests {
             .iter()
             .all(|c| c.is_finite() && (0.0..=100.0).contains(c)));
     }
-
 }
