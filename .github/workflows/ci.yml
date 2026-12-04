@@ -280,6 +280,10 @@ jobs:
           WEBKIT_DISABLE_COMPOSITING_MODE: "1"
           WEBKIT_DISABLE_DMABUF_RENDERER: "1"
           LIBGL_ALWAYS_SOFTWARE: "1"
+          # The WebKitGTK web-process sandbox needs user namespaces, which the
+          # hosted runner does not provide; without this the web process dies
+          # and the window stays blank. CI only, never shipped.
+          WEBKIT_FORCE_SANDBOX: "0"
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then
             xvfb-run -a node scripts/smoke-launch.mjs

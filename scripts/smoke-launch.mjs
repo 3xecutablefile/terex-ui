@@ -7,7 +7,7 @@
 // GPU, webkit build) that have nothing to do with the code, which is why the
 // CI job that runs this is advisory.
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -47,10 +47,35 @@ child.on("exit", (code, signal) => {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+function dumpAppLog() {
+  // The plugin writes to the app log directory as well as stdout. On a headless
+  // runner stdout can stay empty when the webview never mounts, so the file is
+  // the only place that shows how far startup got.
+  const roots = [
+    join(process.env.HOME ?? "", ".local", "share"),
+    join(process.env.HOME ?? "", "Library", "Logs"),
+    process.env.APPDATA ?? "",
+    process.env.LOCALAPPDATA ?? "",
+  ];
+  for (const root of roots) {
+    if (!root || !existsSync(root)) continue;
+    const dir = join(root, "io.github.kishir298.tarex-ui", "logs");
+    if (!existsSync(dir)) continue;
+    for (const name of readdirSync(dir)) {
+      if (!name.endsWith(".log")) continue;
+      const file = join(dir, name);
+      const text = readFileSync(file, "utf8");
+      console.error(`---- app log ${file} (tail) ----`);
+      console.error(text.slice(-4000));
+    }
+  }
+}
+
 function fail(reason) {
   console.error(`smoke: ${reason}`);
   console.error("---- last 4000 chars of output ----");
   console.error(output.slice(-4000));
+  dumpAppLog();
   process.exit(1);
 }
 
