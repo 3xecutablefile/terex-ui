@@ -180,6 +180,48 @@ export const native = {
       session,
       workspace: currentWorkspaceEnv(),
     }),
+  // Agent shell surface. Same native plan-mode gate as the write commands,
+  // so a plan cannot mutate through a shell instead of a write tool. The
+  // user-facing `shell_*` commands above stay unauthenticated for the UI.
+  aiShellSessionOpen: (cwd: string | null | undefined, session: string) =>
+    invoke<number>("ai_shell_session_open", {
+      cwd: cwd ?? null,
+      session,
+      workspace: currentWorkspaceEnv(),
+    }),
+  aiShellSessionRun: (
+    id: number,
+    command: string,
+    cwd: string | null | undefined,
+    timeoutSecs: number | undefined,
+    session: string,
+  ) =>
+    invoke<{
+      stdout: string;
+      stderr: string;
+      exit_code: number | null;
+      timed_out: boolean;
+      truncated: boolean;
+      cwd_after: string;
+    }>("ai_shell_session_run", {
+      id,
+      command,
+      cwd: cwd ?? null,
+      timeoutSecs: timeoutSecs ?? null,
+      session,
+      workspace: currentWorkspaceEnv(),
+    }),
+  aiShellBgSpawn: (
+    command: string,
+    cwd: string | null | undefined,
+    session: string,
+  ) =>
+    invoke<number>("ai_shell_bg_spawn", {
+      command,
+      cwd: cwd ?? null,
+      session,
+      workspace: currentWorkspaceEnv(),
+    }),
   canonicalize: (path: string) =>
     invoke<string>("fs_canonicalize", {
       path,

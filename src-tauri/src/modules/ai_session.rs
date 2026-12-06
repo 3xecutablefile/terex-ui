@@ -16,6 +16,7 @@ use std::sync::RwLock;
 use tauri::State;
 
 use crate::modules::fs;
+use crate::modules::shell::{self, session::SessionRunOutput, ShellState};
 use crate::modules::workspace::{WorkspaceEnv, WorkspaceRegistry};
 
 /// Refusal returned while plan mode is on. The frontend matches the prefix to
@@ -86,8 +87,11 @@ fn new_token() -> String {
     )
 }
 
-/// The single gate every agent write passes through.
-pub fn ensure_writable(state: &AiSessionState, token: &str) -> Result<(), String> {
+/// The single gate every agent mutation passes through: writes, directory
+/// creation, and shell execution (including background spawns). Plan mode means
+/// "propose, do not apply", so a shell cannot run there either; read-only
+/// investigation goes through the `fs_*` tools instead.
+pub fn ensure_agent_action(state: &AiSessionState, token: &str) -> Result<(), String> {
     if !state.matches(token) {
         return Err(SESSION_ERROR.into());
     }
@@ -95,6 +99,11 @@ pub fn ensure_writable(state: &AiSessionState, token: &str) -> Result<(), String
         return Err(PLAN_MODE_ERROR.into());
     }
     Ok(())
+}
+
+/// Agent write gate. Kept as the name the write commands call.
+pub fn ensure_writable(state: &AiSessionState, token: &str) -> Result<(), String> {
+    ensure_agent_action(state, token)
 }
 
 #[tauri::command]
@@ -156,6 +165,63 @@ pub fn ai_create_dir(
     fs::mutate::fs_create_dir(path, workspace, registry)
 }
 
+/// Agent counterpart of `shell_session_open`. Refused while plan mode is on so
+/// a plan cannot spawn a shell, which would let it mutate the workspace
+/// through an alternate path.
+#[tauri::command]
+pub fn ai_shell_session_open(
+    state: tauri::State<'_, ShellState>,
+    registry: tauri::State<'_, WorkspaceRegistry>,
+    cwd: Option<String>,
+    workspace: Option<WorkspaceEnv>,
+    session: String,
+    agent: tauri::State<'_, AiSessionState>,
+) -> Result<u32, String> {
+    ensure_agent_action(agent.inner(), &session)?;
+    shell::open_session(state.inner(), registry.inner(), cwd, workspace)
+}
+
+/// Agent counterpart of `shell_session_run`.
+#[tauri::command]
+pub async fn ai_shell_session_run(
+    state: tauri::State<'_, ShellState>,
+    registry: tauri::State<'_, WorkspaceRegistry>,
+    id: u32,
+    command: String,
+    cwd: Option<String>,
+    timeout_secs: Option<u64>,
+    workspace: Option<WorkspaceEnv>,
+    session: String,
+    agent: tauri::State<'_, AiSessionState>,
+) -> Result<SessionRunOutput, String> {
+    ensure_agent_action(agent.inner(), &session)?;
+    shell::run_in_session(
+        state.inner(),
+        registry.inner(),
+        id,
+        command,
+        cwd,
+        timeout_secs,
+        workspace,
+    )
+    .await
+}
+
+/// Agent counterpart of `shell_bg_spawn`.
+#[tauri::command]
+pub fn ai_shell_bg_spawn(
+    state: tauri::State<'_, ShellState>,
+    registry: tauri::State<'_, WorkspaceRegistry>,
+    command: String,
+    cwd: Option<String>,
+    workspace: Option<WorkspaceEnv>,
+    session: String,
+    agent: tauri::State<'_, AiSessionState>,
+) -> Result<u32, String> {
+    ensure_agent_action(agent.inner(), &session)?;
+    shell::spawn_background(state.inner(), registry.inner(), command, cwd, workspace)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -200,6 +266,11 @@ mod tests {
             "unexpected refusal: {error}"
         );
 
+        // Shell execution uses the same gate, so plan mode cannot be bypassed
+        // by spawning a process instead of calling a write tool.
+        let shell_error = ensure_agent_action(&state, &token).unwrap_err();
+        assert_eq!(shell_error, PLAN_MODE_ERROR);
+
         // An unknown token is refused for its own reason, not mistaken for
         // plan mode — the two failures must stay distinguishable.
         let unknown = ensure_writable(&state, "other").unwrap_err();
@@ -208,6 +279,17 @@ mod tests {
         state.set_plan_mode(false);
         assert!(ensure_writable(&state, &token).is_ok());
         assert!(!state.plan_mode());
+    }
+
+    #[test]
+    fn agent_actions_require_the_session_token() {
+        let state = AiSessionState::default();
+        let token = state.issue();
+        assert!(ensure_agent_action(&state, &token).is_ok());
+        assert_eq!(
+            ensure_agent_action(&state, "other").unwrap_err(),
+            SESSION_ERROR
+        );
     }
 
     #[test]
