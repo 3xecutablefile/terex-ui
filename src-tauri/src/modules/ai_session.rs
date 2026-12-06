@@ -181,27 +181,37 @@ pub fn ai_shell_session_open(
     shell::open_session(state.inner(), registry.inner(), cwd, workspace)
 }
 
+/// Input for one agent shell command. Grouped so the command keeps a small
+/// argument list; the fields are the same ones `shell_session_run` accepts.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ShellRunRequest {
+    pub id: u32,
+    pub command: String,
+    #[serde(default)]
+    pub cwd: Option<String>,
+    #[serde(default)]
+    pub timeout_secs: Option<u64>,
+}
+
 /// Agent counterpart of `shell_session_run`.
 #[tauri::command]
 pub async fn ai_shell_session_run(
     state: tauri::State<'_, ShellState>,
     registry: tauri::State<'_, WorkspaceRegistry>,
-    id: u32,
-    command: String,
-    cwd: Option<String>,
-    timeout_secs: Option<u64>,
     workspace: Option<WorkspaceEnv>,
     session: String,
     agent: tauri::State<'_, AiSessionState>,
+    request: ShellRunRequest,
 ) -> Result<SessionRunOutput, String> {
     ensure_agent_action(agent.inner(), &session)?;
     shell::run_in_session(
         state.inner(),
         registry.inner(),
-        id,
-        command,
-        cwd,
-        timeout_secs,
+        request.id,
+        request.command,
+        request.cwd,
+        request.timeout_secs,
         workspace,
     )
     .await

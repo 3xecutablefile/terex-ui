@@ -204,10 +204,12 @@ export const native = {
       truncated: boolean;
       cwd_after: string;
     }>("ai_shell_session_run", {
-      id,
-      command,
-      cwd: cwd ?? null,
-      timeoutSecs: timeoutSecs ?? null,
+      request: {
+        id,
+        command,
+        cwd: cwd ?? null,
+        timeoutSecs: timeoutSecs ?? null,
+      },
       session,
       workspace: currentWorkspaceEnv(),
     }),
