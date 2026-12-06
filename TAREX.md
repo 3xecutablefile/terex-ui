@@ -61,7 +61,8 @@ open src-tauri/target/release/bundle/macos/Tarex\ UI.app
     sensitive-path deny-list that also filters grep, glob and search results.
   - `modules/workspace.rs` workspace registry and path authorization.
   - `modules/dialog.rs` native file pickers and guarded `open_path`.
-  - `modules/ai_session.rs` agent session token and native plan-mode gate.
+  - `modules/ai_session.rs` agent session token and native plan-mode gate for
+    writes, directory creation and agent shell execution.
   - `modules/process_control.rs` process actions.
   - `modules/dashboard.rs` system snapshot.
   - `modules/system_monitor.rs` Task Manager snapshot, process list, efficiency mode, and new-task launch.

@@ -1,6 +1,6 @@
 # Tarex UI: audit, stabilisation and security implementation
 
-Date: 2026-12-04
+Date: 2026-12-04, final update 2026-12-06
 Branch: `tarex-ui/audit-2026-12`
 Audit start commit: `7df3e0a` (`main`)
 Working tree at start: clean
@@ -40,9 +40,9 @@ Findings:
 
 | Workflow and job | Root cause | Files changed | Fix | Verification |
 | --- | --- | --- | --- | --- |
-| `CI` run 47069433888, job `rust` (`cargo check` on ubuntu) | `secrets.rs` imported `std::path::PathBuf` twice (line 20 and line 44 under `cfg(target_os = "linux")`), error E0252 | `src-tauri/src/modules/secrets.rs` (merged from `b1de0ba`) | Single unconditional import | `cargo fmt` passes; CI pending |
-| `CI` run 47069433888, job `rust-test (windows-latest)` (`cargo check`) | `windows_sys::Win32::Foundation::BOOL` does not exist (E0432); `Cpu::cpu_usage()` was removed in sysinfo 0.40 (E0599, two sites) | `process_control.rs` (merged from `0a63ee1`), `dashboard.rs`, `system_monitor.rs` | Import `BOOL` from `windows_sys::core`; use `Cpu::usage()` | CI pending |
-| `CI` run 47069433888, job `rust-test (macos-latest)` | Cancelled because the matrix run failed elsewhere; same `Cpu::usage()` defect | as above | as above | CI pending |
+| `CI` run 47069433888, job `rust` (`cargo check` on ubuntu) | `secrets.rs` imported `std::path::PathBuf` twice (line 20 and line 44 under `cfg(target_os = "linux")`), error E0252 | `src-tauri/src/modules/secrets.rs` (merged from `b1de0ba`) | Single unconditional import | CI 47327513685 green |
+| `CI` run 47069433888, job `rust-test (windows-latest)` (`cargo check`) | `windows_sys::Win32::Foundation::BOOL` does not exist (E0432); `Cpu::cpu_usage()` was removed in sysinfo 0.40 (E0599, two sites) | `process_control.rs` (merged from `0a63ee1`), `dashboard.rs`, `system_monitor.rs` | Import `BOOL` from `windows_sys::core`; use `Cpu::usage()` | CI 47327513685 green |
+| `CI` run 47069433888, job `rust-test (macos-latest)` | Cancelled because the matrix run failed elsewhere; same `Cpu::usage()` defect | as above | as above | CI 47327513685 green |
 
 Log evidence came from the GitHub Actions job log API (the local `gh` CLI is
 not installed). The exact compiler output is quoted in `CI_EVIDENCE.md`.
@@ -51,16 +51,15 @@ not installed). The exact compiler output is quoted in `CI_EVIDENCE.md`.
 
 | Platform | Original failure | Root cause | Fix | Result |
 | --- | --- | --- | --- | --- |
-| Windows x64 | `Build native installers` failed | `BOOL` import plus `Cpu::usage()` | Merged fix plus API fix | CI pending |
-| macOS Intel | `Build native installers` failed | `Cpu::usage()` | API fix | CI pending |
-| macOS Apple Silicon | Cancelled after a sibling failure | Same defect | API fix | CI pending |
-| Linux x64 | `Build native installers` failed | Duplicate `PathBuf` import plus `Cpu::usage()` | Merged fix plus API fix | CI pending |
+| Windows x64 | `Build native installers` failed | `BOOL` import plus `Cpu::usage()` | Merged fix plus API fix | EXE/MSI built in release 47329372280 |
+| macOS Intel | `Build native installers` failed | `Cpu::usage()` | API fix | DMG built in release 47329372280 |
+| macOS Apple Silicon | Cancelled after a sibling failure | Same defect | API fix | DMG built in release 47329372280 |
+| Linux x64 | `Build native installers` failed | Duplicate `PathBuf` import plus `Cpu::usage()` | Merged fix plus API fix | AppImage/DEB/RPM built in release 47329372280 |
 
-No installer was built in this session: Rust cannot compile on this
-workstation (see F). The workflow itself is coherent after the merge: the
-SignPath Authenticode steps from `main` and the dry-run input from the security
-branch both survive, and `publish` stays behind `needs: build` plus
-`inputs.dry_run != true`.
+Local installers were not built on this workstation: Rust cannot compile here
+(see F). Release run 47329372280 built every target on GitHub-hosted runners
+from `92a392a`. Windows Authenticode signing and macOS notarization were
+skipped because the credentials are not configured; the release body says so.
 
 ## D. Security implementation
 
@@ -98,10 +97,10 @@ See `SECURITY_EVIDENCE.md`.
 
 | Platform | Compile | Tests | Package | Runtime smoke test | Status |
 | --- | --- | --- | --- | --- | --- |
-| Windows x64 | Not verified locally (Application Control blocks build scripts) | Frontend passed, 1404 tests; Rust not run | Not built | Not run | Blocked locally, CI pending |
-| macOS Intel | Not run | Not run | Not built | Not run | CI pending |
-| macOS Apple Silicon | Not run | Not run | Not built | Not run | CI pending |
-| Linux x64 | Not run | Not run | Not built | Not run | CI pending |
+| Windows x64 | `cargo check` + clippy pass in CI | 461 Rust tests, 73 terminal test files, frontend 1408 tests | NSIS EXE + MSI built, unsigned | Debug bundle launched, PTY opened, alive 30 s | Verified except Authenticode signing |
+| macOS Intel | `cargo check` pass in CI | 478 Rust tests, 74 terminal test files | DMG + app archive built, ad-hoc signed | Not launched in CI | Verified except notarization |
+| macOS Apple Silicon | `cargo check` pass in CI | Rust suite on `macos-latest` | DMG + app archive built, ad-hoc signed | Not launched in CI | Verified except notarization |
+| Linux x64 | `cargo check` + clippy pass in CI | 487 Rust tests + fish integration | AppImage, DEB, RPM built | Launched under xvfb, PTY opened, alive 30 s | Verified |
 
 Frontend checks all ran on Windows x64 and passed. The Rust toolchain is
 installed (1.100.1) but the Application Control policy on this machine refuses
@@ -111,20 +110,26 @@ is possible here. Claiming otherwise would be fabrication.
 
 ## G. Remaining issues
 
-1. Rust compile, clippy, nextest and installer builds are unverified until CI
-   runs on the pushed branch. This is the largest open item.
-2. The `workspace.rs` guard tests only run on Windows CI
-   (`cfg(all(test, windows))`). Splitting the Windows-only helpers out is a
-   follow-up.
+1. ~~Rust compile, clippy, nextest and installer builds are unverified until CI
+   runs on the pushed branch.~~ Closed: CI 47327513685 and release 47329372280
+   both succeeded on `92a392a`, and every platform built.
+2. ~~The `workspace.rs` guard tests only run on Windows CI
+   (`cfg(all(test, windows))`).~~ Closed: the shared guard suite now compiles on
+   every platform (commit `e863d12`).
 3. `frame-src` still allows `http:`/`https:`. Narrowing it needs a product
    decision about which origins the preview feature may load.
 4. `opener:default` still lets the renderer open URLs and reveal paths.
 5. A compromised renderer remains able to grant a normal directory through
    `workspace_authorize`, and remains able to drive the PTY at all.
-6. Shell tools are not blocked by plan mode; they still require approval.
-7. Directory listings reveal protected filenames; contents stay unreadable.
-8. The updater endpoint returns 404 until the first release is published.
+6. ~~Shell tools are not blocked by plan mode; they still require approval.~~
+   Closed: agent shells now use `ai_shell_*` and share the native plan-mode gate.
+7. Directory listings reveal protected filenames in the raw explorer; the agent
+   `list_directory` tool filters them out. Contents stay unreadable either way.
+8. The updater endpoint is live now that `build-9-1` exists.
 9. Hardware GPU clocks, fan speed and power draw stay "Unavailable" by design.
+10. Windows Authenticode signing and macOS notarization remain blocked on
+    credentials and infrastructure (SignPath project variables/token, Apple
+    Developer ID certificate and notary credentials).
 
 ## H. Changed files
 
@@ -139,6 +144,27 @@ filesystem search, tests, documentation, audit material.
   installer artifacts exist from `main`.
 - The security branch's last runs were green: CI 45002101903, Release 45002114994.
 - Branch `tarex-ui/audit-2026-12` was created from `7df3e0a`.
-- Commits created and pushed by this task are listed in `CI_EVIDENCE.md`, together
-  with the runs they triggered. No merge to `main`, no release and no repository
-  setting change was performed.
+- CI 47327513685 succeeded on `92a392a` (all jobs). Release 47329372280
+  succeeded on the same commit and published `build-9-1` with assets for all
+  four targets.
+- The audit branch is merged into `main` after local validation; the resulting
+  commit and its CI run are recorded in `CI_EVIDENCE.md`.
+
+## J. Final status (2026-12-06)
+
+| Area | Initial status | Final status | Evidence |
+| --- | --- | --- | --- |
+| Security | `main` lacked the remediation branch; search surfaces leaked protected paths; shell bypassed plan mode | 14 findings remediated; agent shells now enforce the native plan-mode gate | `TAREX_SECURITY_AUDIT.md`, `SECURITY_EVIDENCE.md`, CI Rust suites |
+| Rust | Did not compile on `main` | Compiles, clippy-clean, 487/461/478 tests pass on Linux/Windows/macOS | CI 47327513685 |
+| Frontend | Green before the merge | Typecheck, lint (88 pre-existing warnings), 1408 tests, build and size budget pass | `TEST_EVIDENCE.md` |
+| Keyboard shortcuts | Implemented, selection-aware copy/paste/cut | Unchanged and covered by `GhosttyInputController.test.ts` | `TAREX.md` terminal section |
+| Task Manager | Implemented with per-subsystem views | Unchanged; CI compile plus `model.test.ts` | `src/modules/system/` |
+| Ollama | Configured as a local provider | Unchanged; no live endpoint available to test | `src/modules/ai/config.ts` |
+| Windows | CI red, no installer | CI green, EXE/MSI built and launched, unsigned | Release `build-9-1` |
+| macOS | CI red, no installer | CI green, DMG/app built, ad-hoc signed, not notarized | Release `build-9-1` |
+| Linux | CI red, no installer | CI green, AppImage/DEB/RPM built and launched | Release `build-9-1` |
+| Release pipeline | Every run failed | Dry-run gate, all four targets build, signed updater manifest | CI 47329372280 |
+| Documentation | Stale audit claims | Audit, security, build and test evidence updated | This directory |
+
+Not claimed: Windows code signing, macOS notarization, manual UI walkthrough,
+live Ollama connectivity, or GPU sensor readings on physical hardware.

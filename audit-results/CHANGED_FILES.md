@@ -9,7 +9,8 @@ Base: `7df3e0a` (`main` at audit start). Everything below is on
 | --- | --- | --- |
 | `.github/workflows/ci.yml` | Modified | Adds a rustfmt gate, cross-platform Rust jobs (Linux clippy plus nextest, Windows/macOS check plus nextest), terminal tests on Windows/macOS, an advisory launch smoke test, a coverage job, workflow permissions, timeouts, manual dispatch and `--no-fail-fast` nextest |
 | `.github/workflows/release.yml` | Modified | Adds a `dry_run` dispatch input that defaults to true; keeps the SignPath Authenticode steps from `main`; publish still requires every build |
-| `scripts/smoke-launch.mjs` | Added | Launches the debug bundle and waits for the app to reach a running state |
+| `scripts/smoke-launch.mjs` | Added, then extended | Launches the debug bundle, waits for the `pty opened` marker, and dumps the app log file when the marker never arrives |
+| `.gitignore` | Modified | Ignores `release-assets/` (assembled download directory) and `src-tauri/lcov.info` (coverage output) |
 | `docs/audits/BASELINE.md` | Added | Baseline check results for the remediation branch |
 | `docs/audits/CI_FAILURE_AUDIT.md` | Added | The earlier CI failure audit that drove the repairs |
 
@@ -55,8 +56,10 @@ Base: `7df3e0a` (`main` at audit start). Everything below is on
 | `src/modules/ai/lib/agentSession.ts` | Added | Thin wrapper over the native session commands |
 | `src/modules/ai/lib/native.ts` | Modified | New native calls (dialogs, session, authorized writes) |
 | `src/modules/ai/store/planStore.ts` | Modified | Plan mode mirrors to Rust |
-| `src/modules/ai/tools/fs.ts`, `edit.ts` | Modified | Writes go through the authorized agent commands |
-| `src/modules/ai/tools/fs.test.ts` | Added | Tool-level authorization tests |
+| `src/modules/ai/tools/fs.ts`, `edit.ts` | Modified | Writes go through the authorized agent commands; `list_directory` now drops credential-shaped names before they reach model context |
+| `src/modules/ai/lib/security.ts` | Modified | Exports `isSensitiveName`, the basename matcher reused by the listing filter |
+| `src/modules/ai/lib/security.test.ts` | Modified | Covers `isSensitiveName` for both matching and near-miss names |
+| `src/modules/ai/tools/fs.test.ts` | Added, then extended | Tool-level authorization tests plus the filtered `list_directory` output |
 | `src/modules/ai/tools/edit.test.ts` | Modified | Updated for the authorized write path |
 | `src/modules/settings/importedCommands.ts`, `importedCommands.test.ts` | Added | Legacy command quarantine model and tests |
 | `src/modules/settings/components/ImportedCommandsReview.tsx` | Added | Review UI for quarantined commands |
@@ -71,6 +74,22 @@ Base: `7df3e0a` (`main` at audit start). Everything below is on
 | `src-tauri/tests/fs_sensitive_paths.rs` | Added | Proves grep, glob, fuzzy search and file listing hide sensitive files |
 | `src-tauri/tests/fs_search.rs` | Modified | Adjusts expectations for authorized search and adds coverage |
 | `src-tauri/tests/git_operations.rs`, `shell_background.rs`, `common/mod.rs` | Modified | Authorization fixtures and API updates |
+
+## CI repair and release polishing (second pass)
+
+| File | Change | Why |
+| --- | --- |
+| `.github/workflows/ci.yml` | Modified again | `rust-test` now runs on Windows and macOS too; Rust 1.100 CLI flags dropped; Linux smoke runs under `dbus-run-session` with the documented WebKit headless and sandbox switches |
+| `src-tauri/src/modules/workspace.rs` | Modified again | Guard tests run on every platform; the 12 WSL path tests and three distro-validator tests stay Windows-gated |
+| `src-tauri/src/modules/system_monitor.rs` | Modified again | Disk ordering uses `sort_unstable_by_key`; the process test accepts Windows PID 0 |
+| `src-tauri/tests/fs_search.rs` | Modified again | `.env` is excluded even with `show_hidden`, matching the deny-list |
+| `src-tauri/tests/fs_sensitive_paths.rs` | Unchanged | Already covered the new filtering |
+| `src-tauri/src/lib.rs` | Modified again | Logs `tarex ui started` in the setup closure so a headless launch failure is diagnosable; registers the three agent shell commands |
+| `src-tauri/src/modules/ai_session.rs` | Modified again | `ensure_agent_action` gates shell execution too; adds `ai_shell_session_open`, `ai_shell_session_run` and `ai_shell_bg_spawn` |
+| `src-tauri/src/modules/shell/mod.rs` | Modified | Extracts shared `open_session`, `run_in_session` and `spawn_background` so the gated commands reuse the implementation |
+| `src/modules/ai/lib/native.ts` | Modified again | Adds the token-carrying `aiShell*` calls |
+| `src/modules/ai/lib/sessionShells.ts` | Modified | Opens agent shells through the gated command |
+| `src/modules/ai/tools/shell.ts`, `shell.test.ts` | Modified | Shell tools pass the session token and surface the native plan-mode refusal |
 
 ## Dependencies
 

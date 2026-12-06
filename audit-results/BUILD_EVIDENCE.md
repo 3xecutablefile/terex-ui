@@ -30,12 +30,19 @@ only unsigned build-script executables are refused.
 
 ## Cross-platform
 
+CI run 47327513685 on `92a392a` succeeded; release run 47329372280 built and
+published every target from the same commit.
+
 | Platform | Compile | Tests | Package | Runtime | Evidence source |
 | --- | --- | --- | --- | --- | --- |
-| Windows x64 | Not verified locally | Frontend passed (1404), Rust not run | Not built | Not run | CI pending |
-| macOS Intel | Not run | Not run | Not built | Not run | CI pending |
-| macOS Apple Silicon | Not run | Not run | Not built | Not run | CI pending |
-| Linux x64 | Not run | Not run | Not built | Not run | CI pending |
+| Windows x64 | `cargo check` + clippy pass | 461 Rust tests pass, 73 terminal test files pass | NSIS EXE and MSI built (unsigned) | Debug bundle launched, `pty opened id=1`, alive 30 s | CI jobs `rust-test`, `terminal-test`, `smoke`; release job `Build Windows x64` |
+| macOS Intel | `cargo check` pass | 478 Rust tests pass, 74 terminal test files pass | DMG and app archive built (ad-hoc signed, not notarized) | Not launched in CI | CI jobs `rust-test`, `terminal-test`; release job `Build macOS Intel` |
+| macOS Apple Silicon | `cargo check` pass | Rust suite runs on `macos-latest` | DMG and app archive built (ad-hoc signed, not notarized) | Not launched in CI | CI job `rust-test`; release job `Build macOS Apple Silicon` |
+| Linux x64 | `cargo check` + clippy pass | 487 Rust tests pass, fish integration pass | AppImage, DEB, RPM built | Debug bundle launched under xvfb, `tarex ui started` and `pty opened id=1`, alive 30 s | CI jobs `rust`, `smoke`; release job `Build Linux x64` |
+
+Local frontend verification on the final branch: type check, lint (88
+pre-existing warnings), 1408 tests, production build and bundle budget all
+pass. Rust still cannot compile on this workstation (see the block above).
 
 Remote verification, once CI runs on the pushed branch:
 

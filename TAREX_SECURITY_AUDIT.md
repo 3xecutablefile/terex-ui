@@ -58,7 +58,7 @@ The security boundary must not rely on UI text or prompt instructions. Native co
    - Finding: plan mode adds prompt text; native writes/spawns are not blocked.
    - Impact: a model can ignore the prompt and mutate the workspace.
    - Fix: store plan mode state natively. Reject mutating agent commands and process spawns while plan mode is active unless a user-approved diff is applied.
-   - Status: **fixed** — plan mode and an agent session token live in Rust; `ai_write_file` / `ai_create_file` / `ai_create_dir` refuse writes without a live token and refuse them outright while plan mode is on.
+   - Status: **fixed** — plan mode and an agent session token live in Rust; `ai_write_file` / `ai_create_file` / `ai_create_dir` refuse writes without a live token and refuse them outright while plan mode is on. `ai_shell_session_open` / `ai_shell_session_run` / `ai_shell_bg_spawn` apply the same gate, so a plan cannot mutate through a shell instead of a write tool.
 
 ### Medium
 
@@ -167,11 +167,12 @@ pushed branch rather than this macOS session.
   path in the file manager. Opening local *paths* was removed from the
   capability; only URL opening and reveal remain. Worst case is driving the
   user's browser to a hostile page, not code execution.
-- **Shell tools are not gated by plan mode.** `bash_run` / `bash_background`
-  can still write files while plan mode is on. Each shell command already
-  requires `needsApproval: true`, so a user or an approving model must
-  sanction it; this is accepted rather than silently blocked, because
-  blocking the shell outright would break the product.
+- **Plan mode blocks agent shell execution entirely.** `bash_run` and
+  `bash_background` are refused at the native boundary while plan mode is on,
+  because a shell can write files as easily as a write tool. Read-only
+  investigation in a plan goes through `read_file`, `grep`, `glob` and
+  `list_directory`. The app's own process management uses the separate
+  `shell_*` commands and is unaffected.
 - **`frame-src` still allows `http:` and `https:`.** `connect-src` is now an
   allowlist of the two provider endpoints plus localhost, but frames were left
   open because the app embeds remote previews. Narrowing it needs a decision
@@ -187,10 +188,8 @@ pushed branch rather than this macOS session.
   `list_directory` show that `~/.ssh` exists (names only); contents remain
   unreadable. Hiding names as well would break ordinary dotfile browsing, so
   the boundary is content, not existence.
-- **The workspace path-guard tests are Windows-only.** `workspace.rs` gates its
-  test module on `cfg(all(test, windows))` because it exercises Windows-only
-  helpers, so the path/symlink guard suite runs on the Windows CI job and not
-  on Linux or macOS. Splitting that module is a follow-up; see
-  `audit-results/REPORT.md`.
+- **The workspace path-guard tests now run on every platform.** The
+  Windows-only helpers stay `#[cfg(windows)]`, while the shared guard suite is
+  compiled everywhere. CI runs the suite on Linux, Windows and macOS.
 - Legacy API key import is explicit and user-confirmed; keys are never logged
   and never leave the OS keychain.
