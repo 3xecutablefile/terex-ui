@@ -70,6 +70,23 @@ New tests that only exist because of this work:
 | `src-tauri/src/modules/ai_session.rs` (unit tests) | shell actions require a live session token and are refused while plan mode is on |
 | `src/lib/tauriSecurityConfig.test.ts` | the CSP directives, asset scope and capability allowlist cannot be loosened silently |
 
+## Live Ollama endpoint (2026-12-06)
+
+Ollama was running on this machine, so the app's default base URL
+(`http://localhost:11434/v1`, `OLLAMA_DEFAULT_BASE_URL`) was exercised over
+HTTP instead of being reported as untested.
+
+| Request | Status | Result |
+| --- | --- | --- |
+| `GET /api/tags` | 200 | models include `smollm2:360m` |
+| `GET /v1/models` | 200 | OpenAI-compatible model listing |
+| `POST /v1/chat/completions` (`stream: false`) | 200 | `chatcmpl-924`, assistant content returned, usage 38 tokens |
+| `POST /v1/chat/completions` (`stream: true`) | 200 | 13 SSE `data:` chunks, deltas for each token, terminating `[DONE]` |
+
+This verifies provider connectivity and streaming at the endpoint the app
+calls. It does not drive the desktop UI, so the in-app model picker, context
+window setting and approval cards are not claimed as manually tested.
+
 ## What could not run locally, and why
 
 `cargo check`, `cargo clippy`, `cargo nextest` and `cargo llvm-cov` cannot run

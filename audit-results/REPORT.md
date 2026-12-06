@@ -164,19 +164,21 @@ filesystem search, tests, documentation, audit material.
 | Frontend | Green before the merge | Typecheck, lint (88 pre-existing warnings), 1414 tests, build and size budget pass | CI 47630387876 and `TEST_EVIDENCE.md` |
 | Keyboard shortcuts | Implemented, selection-aware copy/paste/cut | Unchanged and covered by `GhosttyInputController.test.ts` | `TAREX.md` terminal section |
 | Task Manager | Implemented with per-subsystem views | Unchanged; CI compile plus `model.test.ts` | `src/modules/system/` |
-| Ollama | Configured as a local provider | Unchanged; no live endpoint available to test | `src/modules/ai/config.ts` |
+| Ollama | Configured as a local provider | PASS: live local endpoint answered `/v1/models` and generated with streaming | `TEST_EVIDENCE.md` live endpoint section |
 | Windows | CI red, no installer | CI green, EXE/MSI built and launched, unsigned | Release `build-9-1` |
 | macOS | CI red, no installer | CI green, DMG/app built, ad-hoc signed, not notarized | Release `build-9-1` |
 | Linux | CI red, no installer | CI green, AppImage/DEB/RPM built and launched | Release `build-9-1` |
 | Release pipeline | Every run failed | Dry-run gate, all four targets build, signed updater manifest | CI 47329372280 |
 | Documentation | Stale audit claims | Audit, security, build and test evidence updated | This directory |
 
-Not claimed: Windows code signing, macOS notarization, manual UI walkthrough,
-live Ollama connectivity, or GPU sensor readings on physical hardware.
+Not claimed: Windows code signing, macOS notarization, a manual UI
+walkthrough, or GPU sensor readings on physical hardware.
 
 ## K. Release readiness
 
-Target: `main` at `a4564c9`. No new tag or release was created in this task.
+Target: the current `main` head. The code commit verified by CI is `a4564c9`;
+any commits after it in this task only change documentation. No new tag or
+release was created.
 
 The release workflow is `workflow_dispatch` only and defaults `dry_run` to
 true, so it cannot publish accidentally. On a real dispatch it stamps the
@@ -197,7 +199,8 @@ tag `build-<run_number>-<attempt>` from the dispatched commit.
 
 What a release dispatch would need:
 
-1. Run `Release Tarex UI` on `main` with `dry_run` unchecked, from `a4564c9`.
+1. Run `Release Tarex UI` on `main` with `dry_run` unchecked, from the
+   current head that passed CI.
 2. Confirm the `verify` job and all four `Build` jobs pass, then confirm the
    `Publish all platforms` job uploads every asset.
 3. Download `latest.json`, `SHA256SUMS` and the per-platform archives and check

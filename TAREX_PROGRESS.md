@@ -230,8 +230,11 @@ there.
       updater manifests and `.sig` files uploaded
 - [ ] Windows Authenticode and macOS notarization: blocked on missing
       SignPath and Apple credentials; release notes state both
-- [ ] New release from `a4564c9`: not dispatched (no admin token, and the
-      local machine cannot build installers)
+- [x] Ollama live check: `http://localhost:11434/v1/models` and
+      `/v1/chat/completions` returned 200 with `smollm2:360m`; streaming
+      produced 13 SSE chunks ending in `[DONE]`
+- [ ] New release from the current `main` head: not dispatched (no admin
+      token, and the local machine cannot build installers)
 
 ## Known issues / follow-ups
 
