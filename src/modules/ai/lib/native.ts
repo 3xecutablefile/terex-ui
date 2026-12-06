@@ -154,6 +154,74 @@ export const native = {
       content,
       workspace: currentWorkspaceEnv(),
     }),
+  // Agent write surface. These require a live session token and are refused
+  // while plan mode is on — see src-tauri/src/modules/ai_session.rs. The
+  // user-facing editor keeps using writeFile above.
+  aiSessionCreate: () => invoke<string>("ai_session_create"),
+  aiSetPlanMode: (active: boolean) =>
+    invoke<boolean>("ai_session_set_plan_mode", { active }),
+  aiPlanMode: () => invoke<boolean>("ai_session_plan_mode"),
+  aiWriteFile: (path: string, content: string, session: string) =>
+    invoke<number>("ai_write_file", {
+      path,
+      content,
+      session,
+      workspace: currentWorkspaceEnv(),
+    }),
+  aiCreateFile: (path: string, session: string) =>
+    invoke<void>("ai_create_file", {
+      path,
+      session,
+      workspace: currentWorkspaceEnv(),
+    }),
+  aiCreateDir: (path: string, session: string) =>
+    invoke<void>("ai_create_dir", {
+      path,
+      session,
+      workspace: currentWorkspaceEnv(),
+    }),
+  // Agent shell surface. Same native plan-mode gate as the write commands,
+  // so a plan cannot mutate through a shell instead of a write tool. The
+  // user-facing `shell_*` commands above stay unauthenticated for the UI.
+  aiShellSessionOpen: (cwd: string | null | undefined, session: string) =>
+    invoke<number>("ai_shell_session_open", {
+      cwd: cwd ?? null,
+      session,
+      workspace: currentWorkspaceEnv(),
+    }),
+  aiShellSessionRun: (
+    id: number,
+    command: string,
+    cwd: string | null | undefined,
+    timeoutSecs: number | undefined,
+    session: string,
+  ) =>
+    invoke<{
+      stdout: string;
+      stderr: string;
+      exit_code: number | null;
+      timed_out: boolean;
+      truncated: boolean;
+      cwd_after: string;
+    }>("ai_shell_session_run", {
+      id,
+      command,
+      cwd: cwd ?? null,
+      timeoutSecs: timeoutSecs ?? null,
+      session,
+      workspace: currentWorkspaceEnv(),
+    }),
+  aiShellBgSpawn: (
+    command: string,
+    cwd: string | null | undefined,
+    session: string,
+  ) =>
+    invoke<number>("ai_shell_bg_spawn", {
+      command,
+      cwd: cwd ?? null,
+      session,
+      workspace: currentWorkspaceEnv(),
+    }),
   canonicalize: (path: string) =>
     invoke<string>("fs_canonicalize", {
       path,

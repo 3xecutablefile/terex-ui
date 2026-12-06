@@ -1,9 +1,12 @@
 name: Release Tarex UI
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Build and validate everything without publishing a release"
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -96,7 +99,7 @@ jobs:
       - name: Build native installers
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: pnpm tauri build --ci --target '${{ matrix.target }}' --bundles '${{ matrix.bundles }}' --config '{"bundle":{"createUpdaterArtifacts":true}}'
       - name: Keep AppImage compatible with newer Wayland hosts
         if: runner.os == 'Linux'
@@ -167,7 +170,7 @@ jobs:
       - name: Collect installers
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: node scripts/release.mjs collect
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -198,7 +201,24 @@ jobs:
           merge-multiple: true
       - name: Assemble and validate signed update manifest
         run: node scripts/release.mjs manifest
-      - name: Create release from this push
+      - name: Verify assembled assets
+        working-directory: release-assets
+        run: |
+          set -euo pipefail
+          for ext in dmg app.tar.gz AppImage deb rpm exe msi; do
+            compgen -G "*.$ext" >/dev/null
+          done
+          test -s latest.json
+          test -s SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: assembled-release-assets
+          path: release-assets/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - name: Publish release
+        if: ${{ inputs.dry_run != true }}
         working-directory: release-assets
         env:
           GH_TOKEN: ${{ github.token }}

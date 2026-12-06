@@ -1,5 +1,6 @@
 import { tool } from "ai";
 import { z } from "zod";
+import { ensureAiSession } from "../lib/agentSession";
 import { native } from "../lib/native";
 import { checkShellCommand } from "../lib/security";
 import {
@@ -25,14 +26,21 @@ export function buildShellTools(ctx: ToolContext) {
         if (!safety.ok) return { error: safety.reason };
         const sid = ctx.getSessionId();
         if (!sid) return { error: "no active chat session" };
+        const session = await ensureAiSession();
+        if (!session) return { error: "agent session unavailable" };
         try {
           const cwd = ctx.getCwd();
-          const shellId = await getSessionShell(workspaceSessionKey(sid), cwd);
-          const r = await native.shellSessionRun(
+          const shellId = await getSessionShell(
+            workspaceSessionKey(sid),
+            cwd,
+            session,
+          );
+          const r = await native.aiShellSessionRun(
             shellId,
             command,
             cwd,
             timeout_secs,
+            session,
           );
           return {
             command,
@@ -61,8 +69,14 @@ export function buildShellTools(ctx: ToolContext) {
         const safety = checkShellCommand(command);
         if (!safety.ok) return { error: safety.reason };
         const effectiveCwd = cwd ?? ctx.getCwd();
+        const session = await ensureAiSession();
+        if (!session) return { error: "agent session unavailable" };
         try {
-          const handle = await native.shellBgSpawn(command, effectiveCwd);
+          const handle = await native.aiShellBgSpawn(
+            command,
+            effectiveCwd,
+            session,
+          );
           return { handle, command, cwd: effectiveCwd, ok: true };
         } catch (e) {
           return { error: String(e) };

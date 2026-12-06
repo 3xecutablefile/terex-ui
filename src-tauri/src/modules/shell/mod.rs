@@ -14,9 +14,9 @@ use std::time::Duration;
 use serde::Serialize;
 use shared_child::SharedChild;
 
-use crate::modules::workspace::{authorize_spawn_cwd, WorkspaceEnv, WorkspaceRegistry};
 #[cfg(windows)]
 use crate::modules::workspace::validate_wsl_distro_name;
+use crate::modules::workspace::{authorize_spawn_cwd, WorkspaceEnv, WorkspaceRegistry};
 
 use background::{BackgroundLogResponse, BackgroundProc, BackgroundProcInfo};
 use session::{SessionRunOutput, ShellSession};
@@ -175,8 +175,19 @@ pub fn shell_session_open(
     cwd: Option<String>,
     workspace: Option<WorkspaceEnv>,
 ) -> Result<u32, String> {
+    open_session(state.inner(), registry.inner(), cwd, workspace)
+}
+
+/// Shared implementation for the user-facing command and the plan-mode-gated
+/// agent command in `ai_session.rs`.
+pub fn open_session(
+    state: &ShellState,
+    registry: &WorkspaceRegistry,
+    cwd: Option<String>,
+    workspace: Option<WorkspaceEnv>,
+) -> Result<u32, String> {
     let workspace = WorkspaceEnv::from_option(workspace);
-    authorize_spawn_cwd(&registry, cwd.as_deref(), &workspace)?;
+    authorize_spawn_cwd(registry, cwd.as_deref(), &workspace)?;
     let initial = match cwd.as_deref().filter(|s| !s.is_empty()) {
         Some(c) => c.to_string(),
         None => {
@@ -203,6 +214,29 @@ pub async fn shell_session_run(
     timeout_secs: Option<u64>,
     workspace: Option<WorkspaceEnv>,
 ) -> Result<SessionRunOutput, String> {
+    run_in_session(
+        state.inner(),
+        registry.inner(),
+        id,
+        command,
+        cwd,
+        timeout_secs,
+        workspace,
+    )
+    .await
+}
+
+/// Shared implementation for the user-facing command and the plan-mode-gated
+/// agent command in `ai_session.rs`.
+pub async fn run_in_session(
+    state: &ShellState,
+    registry: &WorkspaceRegistry,
+    id: u32,
+    command: String,
+    cwd: Option<String>,
+    timeout_secs: Option<u64>,
+    workspace: Option<WorkspaceEnv>,
+) -> Result<SessionRunOutput, String> {
     let session = state
         .sessions
         .read()
@@ -210,8 +244,10 @@ pub async fn shell_session_run(
         .get(&id)
         .cloned()
         .ok_or_else(|| "no shell session".to_string())?;
-    let effective_workspace = workspace.clone().unwrap_or_else(|| session.workspace.clone());
-    authorize_spawn_cwd(&registry, cwd.as_deref(), &effective_workspace)?;
+    let effective_workspace = workspace
+        .clone()
+        .unwrap_or_else(|| session.workspace.clone());
+    authorize_spawn_cwd(registry, cwd.as_deref(), &effective_workspace)?;
     let dur = Duration::from_secs(
         timeout_secs
             .unwrap_or(DEFAULT_TIMEOUT_SECS)
@@ -238,8 +274,20 @@ pub fn shell_bg_spawn(
     cwd: Option<String>,
     workspace: Option<WorkspaceEnv>,
 ) -> Result<u32, String> {
+    spawn_background(state.inner(), registry.inner(), command, cwd, workspace)
+}
+
+/// Shared implementation for the user-facing command and the plan-mode-gated
+/// agent command in `ai_session.rs`.
+pub fn spawn_background(
+    state: &ShellState,
+    registry: &WorkspaceRegistry,
+    command: String,
+    cwd: Option<String>,
+    workspace: Option<WorkspaceEnv>,
+) -> Result<u32, String> {
     let workspace = WorkspaceEnv::from_option(workspace);
-    authorize_spawn_cwd(&registry, cwd.as_deref(), &workspace)?;
+    authorize_spawn_cwd(registry, cwd.as_deref(), &workspace)?;
     let proc = background::spawn(command, cwd, workspace)?;
     let id = state.next_bg_id.fetch_add(1, Ordering::Relaxed);
     state.bg.write().unwrap().insert(id, proc);

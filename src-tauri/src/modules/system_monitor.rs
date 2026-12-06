@@ -245,7 +245,7 @@ impl Monitor {
                 global_usage: finite_percentage(self.system.global_cpu_usage()),
                 usage: cpus
                     .iter()
-                    .map(|cpu| finite_percentage(cpu.cpu_usage()))
+                    .map(|cpu| finite_percentage(cpu.usage()))
                     .collect(),
                 frequency_mhz,
                 temperature_c,
@@ -388,8 +388,7 @@ impl Monitor {
                 receive_bps: rate(data.received(), elapsed),
                 transmit_bps: rate(data.transmitted(), elapsed),
                 link_speed_bps: data.transmit_link_speed(),
-                mac: Some(data.mac_address().to_string())
-                    .filter(|mac| mac != "00:00:00:00:00:00"),
+                mac: Some(data.mac_address().to_string()).filter(|mac| mac != "00:00:00:00:00:00"),
                 state: Some(format!("{:?}", data.operational_state())),
             });
         }
@@ -431,7 +430,7 @@ impl Monitor {
         }
         self.disk_info = info;
         self.disk_info
-            .sort_unstable_by(|a, b| b.total.cmp(&a.total));
+            .sort_unstable_by_key(|disk| std::cmp::Reverse(disk.total));
         self.disks_sampled = Some(Instant::now());
     }
 
@@ -462,9 +461,8 @@ impl Monitor {
             info.sort_unstable_by(|a, b| a.label.cmp(&b.label));
             self.component_info = info;
             if self.component_info.is_empty() && self.component_error.is_none() {
-                self.component_error = Some(
-                    "The operating system reported no temperature sensors.".to_owned(),
-                );
+                self.component_error =
+                    Some("The operating system reported no temperature sensors.".to_owned());
             }
         }
         self.components_sampled = Some(Instant::now());
@@ -528,9 +526,9 @@ impl Monitor {
                 None
             } else {
                 Some(
-                    self.gpu_error
-                        .clone()
-                        .unwrap_or_else(|| "No GPU was reported by the operating system.".to_owned()),
+                    self.gpu_error.clone().unwrap_or_else(|| {
+                        "No GPU was reported by the operating system.".to_owned()
+                    }),
                 )
             },
             thermal,
@@ -605,10 +603,7 @@ fn spawn_gpu_worker() -> Result<GpuWorker, String> {
                         let error = info
                             .is_empty()
                             .then(|| "No GPU was reported by the operating system.".to_owned());
-                        GpuSample {
-                            gpus: info,
-                            error,
-                        }
+                        GpuSample { gpus: info, error }
                     }
                     None => GpuSample {
                         gpus: Vec::new(),
@@ -766,11 +761,7 @@ pub fn system_monitor_close(state: tauri::State<'_, SystemMonitorState>) -> Resu
 }
 
 #[tauri::command]
-pub fn system_monitor_efficiency(
-    pid: u32,
-    started: u64,
-    enabled: bool,
-) -> Result<(), String> {
+pub fn system_monitor_efficiency(pid: u32, started: u64, enabled: bool) -> Result<(), String> {
     checked_process(pid, started)?;
     set_process_priority(pid, enabled)
 }
@@ -926,7 +917,10 @@ mod tests {
         let mut monitor = Monitor::new().unwrap();
         let processes = monitor.processes();
         assert!(!processes.is_empty());
-        assert!(processes.iter().all(|process| process.pid > 0));
+        // Windows reports the System Idle Process as PID 0, so a positive pid is
+        // required of the list as a whole, not of every entry.
+        assert!(processes.iter().any(|process| process.pid > 0));
+        assert!(processes.iter().all(|process| !process.name.is_empty()));
         assert!(processes
             .iter()
             .all(|process| process.cpu.is_finite() && process.cpu >= 0.0));

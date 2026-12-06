@@ -19,10 +19,11 @@ const sessionShells = new Map<string, Promise<number>>();
 export function getSessionShell(
   sessionId: string,
   cwd: string | null,
+  sessionToken: string,
 ): Promise<number> {
   let p = sessionShells.get(sessionId);
   if (!p) {
-    p = native.shellSessionOpen(cwd);
+    p = native.aiShellSessionOpen(cwd, sessionToken);
     sessionShells.set(sessionId, p);
     // Never cache a rejection: a single transient open failure must not
     // permanently break `bash_run` for this key. Drop the entry so the next
