@@ -90,6 +90,8 @@ Base: `7df3e0a` (`main` at audit start). Everything below is on
 | `src/modules/ai/lib/native.ts` | Modified again | Adds the token-carrying `aiShell*` calls |
 | `src/modules/ai/lib/sessionShells.ts` | Modified | Opens agent shells through the gated command |
 | `src/modules/ai/tools/shell.ts`, `shell.test.ts` | Modified | Shell tools pass the session token and surface the native plan-mode refusal |
+| `src-tauri/src/modules/ai_session.rs` | Modified again | `ShellRunRequest` groups the per-command fields so `ai_shell_session_run` passes clippy without a suppression |
+| `src/lib/tauriSecurityConfig.test.ts` | Added | Pins the CSP directives, asset scope and capability allowlist |
 
 ## Dependencies
 

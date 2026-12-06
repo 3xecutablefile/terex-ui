@@ -197,8 +197,7 @@ repository secret matching the public key in `src-tauri/tauri.conf.json`. Privat
 signing keys stay outside the repository. CI stamps a newer patch version for each
 run, signs the final packages (after AppImage fixes), and validates all target
 entries before publishing `latest.json`. macOS and Windows OS-signing identities
-are not required for these updater signatures. Until the first release is
-published, the in-app updater reports that its endpoint did not respond.
+are not required for these updater signatures.
 
 Windows installers can additionally be Authenticode-signed through the SignPath
 Foundation open-source program. Set the `SIGNPATH_API_TOKEN` secret plus the

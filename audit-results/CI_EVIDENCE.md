@@ -29,6 +29,8 @@ reports as `head_sha`.
 | 47326195665 | CI | `tarex-ui/audit-2026-12` | `d3eab02` | failure (Linux smoke only) |
 | **47327513685** | **CI** | **`tarex-ui/audit-2026-12`** | **`92a392a`** | **success** |
 | **47329372280** | **Release Tarex UI** | **`tarex-ui/audit-2026-12`** | **`92a392a`** | **success (published `build-9-1`)** |
+| 47623734714 | CI | `main` | `16685a4` | failure (`rust` clippy) |
+| **47630387876** | **CI** | **`main`** | **`a4564c9`** | **success (all 10 jobs)** |
 
 ## The original failures on `main` (run 47069433888)
 
@@ -86,6 +88,7 @@ Each of these was found in a later run, fixed at the cause, and re-verified.
 | 47317165834 | `rust-test (windows-latest)` | `assertion failed: processes.iter().all(|process| process.pid > 0)` | Windows PID 0 is the system idle process and is legitimately returned | expectation accepts PID 0 on Windows |
 | 47323466241 | `rust` | `error[E0425]: cannot find function is_safe_distro_name` (7 sites) | WSL helpers are `cfg(windows)` but their tests were not | tests gated `#[cfg(windows)]` |
 | 47326195665 | `smoke (ubuntu-22.04)` | `expected marker not found: pty opened`, empty app log | WebKitGTK web process cannot start on the runner: no session bus, and the web-process sandbox needs user namespaces | smoke step runs under `dbus-run-session`, with the documented WebKit headless and sandbox switches |
+| 47623734714 | `rust` | `cargo clippy` failed | the new `ai_shell_session_run` took nine arguments (`clippy::too_many_arguments`) | per-command fields grouped into `ShellRunRequest`; the handler takes six arguments, no `allow` attribute |
 
 The `rust-test` matrix job previously ran `cargo check` and `cargo nextest`
 only on non-Windows runners, which is why the Windows-only `workspace.rs`
@@ -93,7 +96,7 @@ guard tests never executed. The job now runs on all three platforms, and the
 12 WSL path tests stay Windows-gated because the code they cover does not exist
 elsewhere.
 
-## Final run 47327513685 (`92a392a`, success)
+## Run 47327513685 (`92a392a`, success)
 
 https://github.com/Kishir298/tarex-ui/actions/runs/47327513685
 
@@ -163,6 +166,38 @@ Signing status, read from the job steps and the release body:
 
 So the release is real and installable, but it is not Windows-signed or
 macOS-notarized. It must not be described as fully production-signed.
+
+## Final run 47630387876 (`a4564c9`, success)
+
+https://github.com/Kishir298/tarex-ui/actions/runs/47630387876
+
+| Job | Conclusion | What it proves |
+| --- | --- | --- |
+| `cargo fmt` | success | rustfmt clean |
+| `frontend` | success | typecheck, lint, 1414 tests, production build, bundle budget |
+| `rust` | success | check, clippy with `-D warnings`, nextest, fish integration |
+| `rust-test (windows-latest)` | success | Windows compile and suite |
+| `rust-test (macos-latest)` | success | macOS compile and suite |
+| `terminal-test (windows-latest)` | success | terminal suite |
+| `terminal-test (macos-latest)` | success | terminal suite |
+| `smoke (windows-latest)` | success | debug bundle launches, PTY opens, stays alive |
+| `smoke (ubuntu-22.04)` | success | debug bundle launches under xvfb, PTY opens, stays alive |
+| `coverage` | success | `cargo llvm-cov` over the Rust suite |
+
+Why the previous main run failed, and what was fixed:
+
+- Run 47623734714 failed only at `rust` / `cargo clippy`; every other job,
+  including both Rust platform jobs, both terminal jobs and both smoke
+  launches, had already passed.
+- The failure was `clippy::too_many_arguments` on `ai_shell_session_run`, which
+  had nine parameters after the shell gate was added.
+- Fixed by grouping `id`, `command`, `cwd` and `timeout_secs` into
+  `ShellRunRequest`; the handler now takes six arguments. No lint suppression
+  was added.
+- The job log endpoint returns `403 Must have admin rights to Repository` for
+  unauthenticated requests, so the compiler text is not quoted here. The
+  failing step, the affected function and the resolved lint are what the API
+  and the code change establish; the green rerun is the verification.
 
 ## What is not covered
 

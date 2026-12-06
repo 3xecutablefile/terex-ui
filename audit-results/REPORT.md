@@ -147,16 +147,21 @@ filesystem search, tests, documentation, audit material.
 - CI 47327513685 succeeded on `92a392a` (all jobs). Release 47329372280
   succeeded on the same commit and published `build-9-1` with assets for all
   four targets.
-- The audit branch is merged into `main` after local validation; the resulting
-  commit and its CI run are recorded in `CI_EVIDENCE.md`.
+- The audit branch is merged into `main` as `16685a4` after local validation.
+  Its first CI run (47623734714) failed at clippy because the new shell command
+  took nine arguments; `aa1e3b7` groups them into a request struct and
+  `a4564c9` adds the CSP/capability test. CI 47630387876 on `a4564c9` passed
+  all ten jobs.
+- `build-9-1` remains the latest published release and is built from `92a392a`,
+  so it predates the clippy fix and the plan-mode shell gate.
 
 ## J. Final status (2026-12-06)
 
 | Area | Initial status | Final status | Evidence |
 | --- | --- | --- | --- |
 | Security | `main` lacked the remediation branch; search surfaces leaked protected paths; shell bypassed plan mode | 14 findings remediated; agent shells now enforce the native plan-mode gate | `TAREX_SECURITY_AUDIT.md`, `SECURITY_EVIDENCE.md`, CI Rust suites |
-| Rust | Did not compile on `main` | Compiles, clippy-clean, 487/461/478 tests pass on Linux/Windows/macOS | CI 47327513685 |
-| Frontend | Green before the merge | Typecheck, lint (88 pre-existing warnings), 1408 tests, build and size budget pass | `TEST_EVIDENCE.md` |
+| Rust | Did not compile on `main` | Compiles, clippy-clean, test suites pass on Linux/Windows/macOS | CI 47630387876 |
+| Frontend | Green before the merge | Typecheck, lint (88 pre-existing warnings), 1414 tests, build and size budget pass | CI 47630387876 and `TEST_EVIDENCE.md` |
 | Keyboard shortcuts | Implemented, selection-aware copy/paste/cut | Unchanged and covered by `GhosttyInputController.test.ts` | `TAREX.md` terminal section |
 | Task Manager | Implemented with per-subsystem views | Unchanged; CI compile plus `model.test.ts` | `src/modules/system/` |
 | Ollama | Configured as a local provider | Unchanged; no live endpoint available to test | `src/modules/ai/config.ts` |
@@ -168,3 +173,38 @@ filesystem search, tests, documentation, audit material.
 
 Not claimed: Windows code signing, macOS notarization, manual UI walkthrough,
 live Ollama connectivity, or GPU sensor readings on physical hardware.
+
+## K. Release readiness
+
+Target: `main` at `a4564c9`. No new tag or release was created in this task.
+
+The release workflow is `workflow_dispatch` only and defaults `dry_run` to
+true, so it cannot publish accidentally. On a real dispatch it stamps the
+version, builds `app,dmg` on both macOS targets, `appimage,deb,rpm` on Linux and
+`nsis,msi` on Windows, validates `latest.json` and `SHA256SUMS`, then publishes
+tag `build-<run_number>-<attempt>` from the dispatched commit.
+
+| Item | Status | Evidence |
+| --- | --- | --- |
+| Target commit on `main` | PASS | `a4564c9`, pushed |
+| Required CI on that commit | PASS | run 47630387876, ten of ten jobs |
+| Release workflow wiring | PASS | `verify`, four build targets, manifest assembly, artifact checks, publish only when `dry_run` is false |
+| Updater signing secrets | PASS | `build-9-1` shipped `.sig` files and validated updater manifests |
+| Windows Authenticode | BLOCKED | `SIGNPATH_*` variables and token are absent; signing steps skipped in 47329372280 |
+| macOS notarization | BLOCKED | no Developer ID or notary credentials configured; release body states ad-hoc signing, not notarized |
+| Local installer build | BLOCKED | this workstation refuses every Rust build script (`os error 4551`) |
+| Dispatch from this session | BLOCKED | `gh` is absent and no dispatch-capable token was supplied |
+
+What a release dispatch would need:
+
+1. Run `Release Tarex UI` on `main` with `dry_run` unchecked, from `a4564c9`.
+2. Confirm the `verify` job and all four `Build` jobs pass, then confirm the
+   `Publish all platforms` job uploads every asset.
+3. Download `latest.json`, `SHA256SUMS` and the per-platform archives and check
+   the checksums and updater signatures against the committed public key.
+4. Install the Windows EXE/MSI, a macOS DMG and the Linux AppImage on real
+   machines, and launch each before calling the build production-ready.
+
+Even after a successful dispatch the result is an unsigned Windows build and
+an unnotarized macOS build. It is a usable release, not a fully signed one, and
+must be described that way.

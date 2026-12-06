@@ -1,6 +1,6 @@
 # Tarex UI — Progress
 
-Last updated: 2026-11-21
+Last updated: 2026-12-06
 
 ## Phase 0 — Baseline and documentation
 
@@ -196,11 +196,12 @@ there.
       the rest (`62957e3`).
 - [x] Smoke tests — built `Tarex UI.app` launched from the CLI: process
       stayed healthy, opened a PTY (`pty opened id=1`), logged no panics,
-      and exited cleanly on SIGTERM. The single `ERROR` line is the updater
-      probing `…/releases/latest/download/latest.json`, which returns 404
-      until the first release is published — expected.
+      and exited cleanly on SIGTERM. The single `ERROR` line was the updater
+      probing `…/releases/latest/download/latest.json` before any release
+      existed; `build-9-1` is published now.
 - [x] Dependency advisories cleared (`3b57d7f`) — `pnpm audit --prod`
-      reports no known vulnerabilities; CI's audit step stays advisory.
+      reports no known vulnerabilities, and `ci.yml` fails the build on a
+      high-severity production advisory (no `continue-on-error`).
 - [x] Known flaky test fixed (`8731d29`) — the Svelte case in
       `languageResolver.test.ts` read a partially parsed CodeMirror tree;
       it now forces the parse with `ensureSyntaxTree`. Six consecutive full
@@ -211,33 +212,50 @@ there.
 - [x] Push branch `tarex-ui/security-remediation-2026-11`
 - [ ] Open PR (only if requested)
 
+## Phase 8 — Final audit, CI repair and release preparation (2026-12-06)
+
+- [x] Merged the audit branch into `main` (`16685a4`) after local frontend
+      validation; the merged tree is identical to the validated branch
+- [x] Fixed the one failing `main` job: `clippy::too_many_arguments` on
+      `ai_shell_session_run` (`aa1e3b7`, request struct, no suppression)
+- [x] Added a CSP and Tauri capability regression test (`a4564c9`, 6 cases)
+- [x] CI [47630387876](https://github.com/Kishir298/tarex-ui/actions/runs/47630387876)
+      green on `a4564c9`: fmt, frontend, Linux/Windows/macOS Rust, both
+      terminal jobs, both smoke launches, coverage
+- [x] Local frontend on `a4564c9`: typecheck, lint (88 baseline warnings),
+      1414 tests, production build, size budget, release checks 3/3
+- [x] Plan-mode shell bypass closed: agent shells use `ai_shell_*` and the
+      native session-token/plan-mode gate
+- [x] `build-9-1` release verified from GitHub: all platform assets present,
+      updater manifests and `.sig` files uploaded
+- [ ] Windows Authenticode and macOS notarization: blocked on missing
+      SignPath and Apple credentials; release notes state both
+- [ ] New release from `a4564c9`: not dispatched (no admin token, and the
+      local machine cannot build installers)
+
 ## Known issues / follow-ups
 
-- `pnpm audit --prod` is clean as of `3b57d7f` (zod bumped to 4.6.7 for
-  GHSA-mrhx-c7xc-m3w5; `@ai-sdk/provider-utils` pinned to ^4.0.36 for
-  GHSA-866g-f22w-33x8). The CI audit step is still advisory
-  (`continue-on-error: true`), so a future transitive advisory would not
-  fail the build.
-- Windows/Linux **unit and integration** verification now runs on CI
-      (Rust tests on Windows/macOS/Linux, terminal tests on Windows/macOS),
-      but no GUI smoke test has been run on Windows or Linux — only macOS
-      launched the built app in this session.
-- Until the first release is published, the updater logs
-      `update endpoint did not respond with a successful status code` on
-      every start, because `…/releases/latest/download/latest.json` is 404.
-      Expected; disappears once `release.yml` has produced a release.
-- Efficiency Mode priority lowering is one-way on macOS without privileges;
-  the Settings toggle surfaces OS refusals honestly.
-- `frame-src` in the CSP still allows `http:`/`https:` for remote previews —
-  narrowing it needs a product decision on allowed origins.
-- The `workspace.rs` path-guard test module is gated on
-  `cfg(all(test, windows))`, so those 53 tests only run in the Windows CI job.
-  Splitting the Windows-only helpers out is a follow-up.
-- Directory listings still show that protected paths exist (`~/.ssh` appears in
-  the explorer by name); contents stay unreadable. Hiding names would break
-  ordinary dotfile browsing.
+- `pnpm audit --prod` is clean (`3b57d7f`). CI now fails on a high-severity
+  production advisory; Rust advisory scanning is not configured as a gate.
 - Rust compilation cannot be verified on this workstation: the Application
   Control policy blocks build-script executables (`os error 4551`) for any
-  target directory. Only CI can prove the Rust changes compile and pass.
-- Releases are manual (`workflow_dispatch`) until an automatic trigger is
-  wanted again.
+  target directory. CI is the verifier; run 47630387876 is green.
+- GUI smoke tests run on Windows and Linux in CI (launch, `pty opened`,
+  30-second liveness). No macOS bundle is launched in CI.
+- `frame-src` in the CSP still allows `http:`/`https:` for remote previews;
+  narrowing it needs a product decision on allowed origins.
+- Directory grants are additive for the session; there is no revoke command.
+  Restarting the app clears them.
+- TOCTOU remains between path validation and use for a symlink swapped by a
+  local writer; the workspace registry is a point-in-time check.
+- No end-to-end webview-to-native IPC test; the Rust tests exercise command
+  bodies. CSP and capability files are now pinned by
+  `src/lib/tauriSecurityConfig.test.ts`.
+- Directory listings in the explorer show protected names (`.ssh`, `.env`);
+  contents stay unreadable and the agent `list_directory` tool filters names.
+- Plan mode blocks agent shells entirely, including read-only commands.
+- Efficiency Mode priority lowering is one-way on macOS without privileges;
+  the Settings toggle surfaces OS refusals honestly.
+- Releases are manual (`workflow_dispatch`) and default to `dry_run`.
+- Windows installers are unsigned and macOS bundles are unnotarized until the
+  external signing credentials are configured.

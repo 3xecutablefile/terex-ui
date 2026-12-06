@@ -12,36 +12,45 @@ in `src-tauri`.
 | `pnpm test` | 0 | 192 files passed, 1 skipped; 1382 tests passed, 1 skipped |
 | `cargo check --manifest-path src-tauri/Cargo.toml --locked` | 1 | every build script blocked: `An Application Control policy has blocked this file. (os error 4551)` |
 
-## Local results on the audit branch after the plan-mode shell fix
+## Local results on the final main commit (`a4564c9`)
 
 | Command | Exit | Output |
 | --- | --- | --- |
 | `pnpm install --frozen-lockfile` | 0 | lockfile valid |
-| `pnpm check-types` | 0 | clean, 628 files |
+| `pnpm check-types` | 0 | clean, 629 files |
 | `pnpm lint` | 0 | 88 warnings, 1 info, no errors; same count as the baseline, none added |
-| `pnpm test` | 0 | 194 files passed, 1 skipped (195 total); 1408 tests passed, 1 skipped |
+| `pnpm test` | 0 | 195 files passed, 1 skipped (196 total); 1414 tests passed, 1 skipped |
 | `pnpm build` | 0 | production build succeeded |
 | `pnpm size` | 0 | every budget met (terminal WASM 414.83 kB of 450 kB, WebGL fallback 14.12 kB of 15 kB) |
 | `cargo fmt --all --check` | 0 | clean |
 
-The frontend count rose from 1382 to 1408 because of the tests added with the
+The frontend count rose from 1382 to 1414 because of the tests added with the
 security work: sensitive-path filtering in `fs_search.rs` (4 Rust integration
 tests), plan-mode and tool gating tests (including the native shell refusal),
 the workspace authorization test, the directory-listing filter tests
-(`isSensitiveName` plus the filtered `list_directory` output) and the terminal
-and AI tool tests merged from the security branch.
+(`isSensitiveName` plus the filtered `list_directory` output), the terminal and
+AI tool tests merged from the security branch, and the CSP/capability
+configuration test (6 cases).
 
 ## Rust tests as run by CI
 
 Rust cannot be compiled on this workstation (see below), so the Rust evidence
 is the CI suite on the final commit:
 
+Run 47630387876 on `a4564c9` (all jobs green):
+
 | Job | Conclusion | Suite result |
 | --- | --- | --- |
-| `rust` (ubuntu-latest) | success | 487 passed, 1 skipped, plus `fish --no-config src-tauri/src/modules/pty/scripts/init.test.fish` |
-| `rust-test (windows-latest)` | success | 461 passed |
-| `rust-test (macos-latest)` | success | 478 passed, 1 skipped |
-| `coverage` (ubuntu-latest) | success | `cargo llvm-cov nextest`, 487 passed, `lcov.info` uploaded |
+| `rust` (ubuntu-latest) | success | `cargo check`, clippy with `-D warnings`, nextest and the fish integration step all passed |
+| `rust-test (windows-latest)` | success | `cargo check` and nextest passed |
+| `rust-test (macos-latest)` | success | `cargo check` and nextest passed |
+| `coverage` (ubuntu-latest) | success | `cargo llvm-cov nextest` passed and the report was uploaded |
+
+Exact per-suite counts for run 47327513685 on `92a392a` were 487/461/478; the
+later commit added no Rust test, only the argument-grouping refactor and the
+frontend configuration test. Job logs for the newer run require repository
+admin rights and were not readable unauthenticated, so no new counts are
+quoted from it.
 
 The per-platform counts differ because the WSL helpers and their 12 path-guard
 tests only exist on Windows, while some Unix-only modules only compile on macOS
@@ -59,6 +68,7 @@ New tests that only exist because of this work:
 | `src/modules/ai/tools/fs.test.ts` | `list_directory` drops credential-shaped names before they reach model context |
 | `src/modules/ai/tools/shell.test.ts` | `bash_run` surfaces the native plan-mode refusal instead of executing |
 | `src-tauri/src/modules/ai_session.rs` (unit tests) | shell actions require a live session token and are refused while plan mode is on |
+| `src/lib/tauriSecurityConfig.test.ts` | the CSP directives, asset scope and capability allowlist cannot be loosened silently |
 
 ## What could not run locally, and why
 

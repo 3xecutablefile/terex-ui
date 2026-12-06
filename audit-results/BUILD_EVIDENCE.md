@@ -30,8 +30,9 @@ only unsigned build-script executables are refused.
 
 ## Cross-platform
 
-CI run 47327513685 on `92a392a` succeeded; release run 47329372280 built and
-published every target from the same commit.
+CI run 47630387876 on `a4564c9` succeeded, as did the earlier run 47327513685
+on `92a392a`; release run 47329372280 built and published every target from
+`92a392a`.
 
 | Platform | Compile | Tests | Package | Runtime | Evidence source |
 | --- | --- | --- | --- | --- | --- |
@@ -40,8 +41,8 @@ published every target from the same commit.
 | macOS Apple Silicon | `cargo check` pass | Rust suite runs on `macos-latest` | DMG and app archive built (ad-hoc signed, not notarized) | Not launched in CI | CI job `rust-test`; release job `Build macOS Apple Silicon` |
 | Linux x64 | `cargo check` + clippy pass | 487 Rust tests pass, fish integration pass | AppImage, DEB, RPM built | Debug bundle launched under xvfb, `tarex ui started` and `pty opened id=1`, alive 30 s | CI jobs `rust`, `smoke`; release job `Build Linux x64` |
 
-Local frontend verification on the final branch: type check, lint (88
-pre-existing warnings), 1408 tests, production build and bundle budget all
+Local frontend verification on the final commit (`a4564c9`): type check, lint
+(88 pre-existing warnings), 1414 tests, production build and bundle budget all
 pass. Rust still cannot compile on this workstation (see the block above).
 
 Remote verification, once CI runs on the pushed branch:

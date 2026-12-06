@@ -120,8 +120,21 @@ terminate from destructive force kill. Tests: `protected_pids_are_rejected`,
   window (phishing) and that a remote page is fetched from this machine. It is
   not script execution in the app origin. Narrowing it to localhost would remove
   a shipped feature, so it is documented rather than changed.
-- No automated test covers the CSP or capability files; they were reviewed by
-  reading.
+- The CSP and capability files are covered by
+  `src/lib/tauriSecurityConfig.test.ts` (6 tests): object/base/form directives,
+  no wildcard or bare scheme in `connect-src`, the documented `frame-src`
+  preview sources, the `$RESOURCE/**` asset scope, and the absence of
+  `opener:allow-open-path` and `shell:*` permissions.
+
+## Rust unsafe and command arguments
+
+No `unsafe` was added by this work. The existing blocks are platform FFI:
+Windows handle/message calls, macOS CoreFoundation callbacks, `libc::kill` and
+`renameatx_np`/`MoveFileExW` for atomic writes. The inputs that reach them are
+typed and checked before the call (for example WSL distro names are validated
+before any spawn, and LSP commands go through `lsp/policy.rs`). `cargo clippy
+--all-targets -- -D warnings` is clean on all three platforms in CI. This is a
+review of the touched paths, not a formal proof over every FFI call.
 
 ## Known residual risks, with exposure
 
@@ -131,7 +144,10 @@ terminate from destructive force kill. Tests: `protected_pids_are_rejected`,
    and plan-mode gate exist to stop prompt-injected model output and remote
    content from escalating; they are not a boundary against a hostile webview.
    No further restriction fixes this without removing the terminal product.
-2. **Plan mode does not constrain shells** (above).
+2. **Plan mode blocks agent shells entirely.** Even read-only commands are
+   refused there, because a shell can mutate as easily as a write tool. Read
+   tools remain available. This is a deliberate usability trade, verified in
+   `shell.test.ts` and the `ai_session.rs` unit tests.
 3. **Sensitive filenames appear in the file explorer.** `fs_read_dir` returns
    names only and contents stay refused, so the explorer shows that `.env`
    exists, which is required for a usable file manager. The model never sees
