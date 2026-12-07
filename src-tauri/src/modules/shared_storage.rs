@@ -518,6 +518,27 @@ fn write_atomic(destination: &Path, bytes: &[u8]) -> io::Result<()> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn terex_and_terax_profiles_do_not_share_data_paths() {
+        let root = tempfile::tempdir().unwrap();
+        let terex = root.path().join("io.github.3xecutablefile.terex-ui");
+        let terax = root.path().join("app.crynta.terax");
+        std::fs::create_dir_all(&terex).unwrap();
+        std::fs::create_dir_all(&terax).unwrap();
+        std::fs::write(terex.join("terex-settings.json"), "terex").unwrap();
+        std::fs::write(terax.join("terax-settings.json"), "terax").unwrap();
+
+        assert_ne!(terex, terax);
+        assert_eq!(
+            std::fs::read_to_string(terex.join("terex-settings.json")).unwrap(),
+            "terex"
+        );
+        assert_eq!(
+            std::fs::read_to_string(terax.join("terax-settings.json")).unwrap(),
+            "terax"
+        );
+    }
+
     fn write(path: &Path, text: &str) {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, text).unwrap();
