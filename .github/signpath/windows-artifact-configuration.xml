@@ -1,0 +1,16 @@
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <!--
+    SignPath artifact configuration for the Windows installers built by
+    .github/workflows/release.yml. The workflow uploads one ZIP artifact that
+    contains the NSIS setup and the MSI under these stable names so the paths
+    below do not depend on the stamped release version.
+  -->
+  <zip-file>
+    <pe-file path="tarex-setup.exe">
+      <authenticode-sign />
+    </pe-file>
+    <msi-file path="tarex.msi">
+      <authenticode-sign />
+    </msi-file>
+  </zip-file>
+</artifact-configuration>

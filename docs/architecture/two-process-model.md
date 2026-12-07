@@ -1,10 +1,10 @@
 # Two-process model and IPC command reference
 
-This guide elaborates on `TERAX.md`. If anything here conflicts with `TERAX.md`, `TERAX.md` wins.
+This guide elaborates on `TAREX.md`. If anything here conflicts with `TAREX.md`, `TAREX.md` wins.
 
 ## The split
 
-Terax is two processes: the Rust backend (`src-tauri/`) and the webview frontend (`src/`).
+Tarex is two processes: the Rust backend (`src-tauri/`) and the webview frontend (`src/`).
 
 - **Rust owns all OS access**: PTY, file system, git, shell spawn, network, secrets, workspace authorization.
 - **The webview never touches the FS, processes, or shells directly**. Every host operation goes through an `invoke()` call to a command registered in `src-tauri/src/lib.rs`.
@@ -104,9 +104,16 @@ Three distinct surfaces:
 - `ai_http_request` / `ai_http_stream` - AI HTTP proxy with SSRF guard
 - `lm_ping` - local-model ping
 
+### System dashboard and process control (`src-tauri/src/modules/dashboard.rs`, `process_control.rs`)
+
+- `dashboard_snapshot` - CPU/memory/disk/process snapshot (best-effort; missing values are omitted, never fabricated)
+- `control_process` - suspend/resume, graceful `terminate` (SIGTERM / WM_CLOSE), or destructive `kill`, with ancestor/critical-process protection and PID-reuse checks
+- `suspended_processes` - persisted suspended-process store (drained on app exit)
+- `efficiency_mode_set` - Tarex-only process priority + sampling slowdown
+
 ### Secrets (`src-tauri/src/modules/secrets.rs`)
 
-- `secrets_get` / `secrets_set` / `secrets_delete` / `secrets_get_all` - OS keychain access, service `terax-ai`
+- `secrets_get` / `secrets_set` / `secrets_delete` / `secrets_get_all` - OS keychain access, service `tarex-ai`
 
 ### Agent hooks (`src-tauri/src/modules/agent.rs`)
 
@@ -137,7 +144,7 @@ See [CLI control plane](cli-control.md) for the local protocol and packaging mod
 
 ## See also
 
-- [`TERAX.md`](../../TERAX.md) - the architecture source of truth
+- [`TAREX.md`](../../TAREX.md) - the architecture source of truth
 - [`docs/README.md`](../README.md) - index of contributor guides
 - [PTY shell integration](pty-shell-integration.md) - how sessions and shell integration work
 - [Security model](security-model.md) - the boundaries every command must respect

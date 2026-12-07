@@ -1,12 +1,12 @@
-# Terax contributor documentation
+# Tarex contributor documentation
 
-This directory holds long-form contributor and maintainer guides. `TERAX.md` at the repo root is the living architecture doc and the source of truth; these guides elaborate on specific areas without duplicating it.
+This directory holds long-form contributor and maintainer guides. `TAREX.md` at the repo root is the living architecture doc and the source of truth; these guides elaborate on specific areas without duplicating it.
 
-If a guide conflicts with `TERAX.md`, `TERAX.md` wins.
+If a guide conflicts with `TAREX.md`, `TAREX.md` wins.
 
 ## Getting started
 
-- [TERAX.md](../TERAX.md) - the architecture source of truth; read this first
+- [TAREX.md](../TAREX.md) - the architecture source of truth; read this first
 - [CONTRIBUTING.md](../CONTRIBUTING.md) - how to contribute, quality bar, project layout
 
 ## Architecture guides
@@ -18,6 +18,8 @@ If a guide conflicts with `TERAX.md`, `TERAX.md` wins.
 - [Terminal renderer pool](architecture/terminal-renderer-pool.md) - persistent Ghostty models, bounded presentation leases, and renderer recovery.
 - [Ghostty WebGL renderer](architecture/ghostty-webgl-renderer.md) - adapted xterm.js renderer, Ghostty model boundary, renderer pooling, and rollout gates.
 - [CLI control plane](architecture/cli-control.md) - bundled CLI, authenticated local protocol, caller targeting, packaging, and current platform limits.
+- [Task Manager](architecture/system-task-manager.md) - native telemetry, capability/unavailable handling, GPU handle lifetime, process actions, and the no-shell start boundary.
+- [Windows code signing](architecture/windows-code-signing.md) - SignPath Foundation signing, build ordering, and repository setup.
 
 ## Terminal migration and validation
 
@@ -35,3 +37,4 @@ repository and are not included in the application bundle.
 ## Contributing guides
 
 - [Testing](contributing/testing.md) - the testing contract, how to run checks, and what makes a good core-subsystem test.
+- [Release signing](contributing/release-signing.md) - what the updater signs, where the keypair lives, the release pipeline stages, the `dry_run` input, and the checks that gate publishing.

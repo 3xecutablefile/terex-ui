@@ -60,6 +60,8 @@ import {
 import { setLspNavigator } from "@/modules/lsp";
 import type { PreviewPaneHandle } from "@/modules/preview";
 import { openSettingsWindow } from "@/modules/settings/openSettingsWindow";
+import { LegacyImportPrompt } from "@/modules/settings/components/LegacyImportPrompt";
+import { ImportedCommandsReview } from "@/modules/settings/components/ImportedCommandsReview";
 import { usePreferencesStore } from "@/modules/settings/preferences";
 import { setShowHidden } from "@/modules/settings/store";
 import {
@@ -540,42 +542,33 @@ export default function App() {
   }, [tabs, activeId]);
 
   const togglePanelAndFocus = useCallback(() => {
-    if (!hasComposer) {
-      void openSettingsWindow("models");
-      return;
-    }
+    // The panel always opens — `hasComposer` is onboarding UI only (TAREX.md
+    // "AI behavior"); the input bar shows the Connect hint when nothing is
+    // configured yet.
     if (panelOpen) {
       useChatStore.getState().closePanel();
     } else {
       openPanel();
       focusInput(null);
     }
-  }, [hasComposer, panelOpen, openPanel, focusInput]);
+  }, [panelOpen, openPanel, focusInput]);
 
   const attachSelection = useChatStore((s) => s.attachSelection);
 
   const handleAttachFileToAgent = useCallback(
     (path: string) => {
-      if (!hasComposer) {
-        void openSettingsWindow("models");
-        return;
-      }
       // Dispatch a window event the composer listens for. Same pattern as
       // selections — keeps file-explorer decoupled from the AI module.
       window.dispatchEvent(
-        new CustomEvent<string>("terax:ai-attach-file", { detail: path }),
+        new CustomEvent<string>("tarex:ai-attach-file", { detail: path }),
       );
       openPanel();
       focusInput(null);
     },
-    [hasComposer, openPanel, focusInput],
+    [openPanel, focusInput],
   );
 
   const askFromSelection = useCallback(() => {
-    if (!hasComposer) {
-      void openSettingsWindow("models");
-      return;
-    }
     const selection = captureActiveSelection();
     if (!selection || !selection.trim()) {
       focusInput(null);
@@ -584,13 +577,7 @@ export default function App() {
     const source: "terminal" | "editor" =
       activeTab?.kind === "editor" ? "editor" : "terminal";
     attachSelection(selection, source);
-  }, [
-    hasComposer,
-    captureActiveSelection,
-    focusInput,
-    attachSelection,
-    activeTab,
-  ]);
+  }, [captureActiveSelection, focusInput, attachSelection, activeTab]);
 
   const { askPopup, setAskPopup, onAskFromSelection } = useSelectionAskAi({
     captureActiveSelection,
@@ -629,7 +616,7 @@ export default function App() {
             agent: request.agent,
           }).catch((error) => {
             console.warn(
-              `[terax] could not enable ${request.agent} notifications:`,
+              `[tarex] could not enable ${request.agent} notifications:`,
               error,
             );
           })
@@ -640,7 +627,7 @@ export default function App() {
           await Promise.all([whenSessionReady(leafId), hooksReady]);
           if (!writeToSession(leafId, `${command.command}\r`)) {
             console.error(
-              `[terax] agent terminal ${leafId} closed before launch`,
+              `[tarex] agent terminal ${leafId} closed before launch`,
             );
           }
         })();
@@ -693,6 +680,19 @@ export default function App() {
     [handleOpenFile],
   );
 
+  // The picker runs in Rust so the chosen paths come back already granted for
+  // reading; a path the renderer invented would still be refused by the backend.
+  const openFilePicker = useCallback(async () => {
+    try {
+      const picked = await invoke<string[]>("dialog_open_files", {
+        title: "Open File",
+      });
+      if (picked.length > 0) openLaunchFiles(picked);
+    } catch (error) {
+      toast.error(String(error));
+    }
+  }, [openLaunchFiles]);
+
   // Warm start: the backend emits once the window already exists. Attach on
   // mount so an "Open With" that lands mid-restore isn't dropped — the backend
   // also seeds the drain-once state, so the boot drain below is the safety net.
@@ -700,7 +700,7 @@ export default function App() {
     let unlisten: (() => void) | undefined;
     let disposed = false;
     (async () => {
-      const off = await listen<string[]>("terax:open-file", (e) => {
+      const off = await listen<string[]>("tarex:open-file", (e) => {
         openLaunchFiles(e.payload);
       });
       if (disposed) off();
@@ -873,10 +873,14 @@ export default function App() {
 
   const [zenMode, setZenMode] = useState(false);
   const [activityOpen, setActivityOpen] = useState(false);
+  const [systemOpen, setSystemOpen] = useState(false);
   const toggleActivity = useCallback(() => {
     const next = zenMode || !activityOpen;
     setActivityOpen(next);
-    if (next) setZenMode(false);
+    if (next) {
+      setZenMode(false);
+      setSystemOpen(false);
+    }
     else requestAnimationFrame(() => {
       const tab = tabsRef.current.find((entry) => entry.id === activeIdRef.current);
       if (tab?.kind === "terminal") focusLeafInput(tab.activeLeafId);
@@ -939,10 +943,6 @@ export default function App() {
       },
       "ai.toggle": togglePanelAndFocus,
       "ai.toggleMini": () => {
-        if (!hasComposer) {
-          void openSettingsWindow("models");
-          return;
-        }
         toggleMini();
       },
       "ai.askSelection": onAskFromSelection,
@@ -985,7 +985,6 @@ export default function App() {
       focusNextPaneInTab,
       swapActivePane,
       toggleSourceControl,
-      hasComposer,
       togglePanelAndFocus,
       toggleMini,
       onAskFromSelection,
@@ -1274,6 +1273,7 @@ export default function App() {
             openNewPrivate: openNewPrivateTab,
             openNewEditor: () => setNewEditorOpen(true),
             openNewPreview: () => openPreviewTab(""),
+            openFilePicker: () => void openFilePicker(),
             openGitGraph: openGitGraphFromContext,
             toggleSourceControl,
             closeActiveTabOrPane: handleCloseTabOrPane,
@@ -1306,6 +1306,7 @@ export default function App() {
       openNewBlockTab,
       openNewPrivateTab,
       openPreviewTab,
+      openFilePicker,
       openGitGraphFromContext,
       toggleSourceControl,
       handleCloseTabOrPane,
@@ -1420,7 +1421,15 @@ export default function App() {
             tabs={tabs}
             activeLeafId={activeLeafId}
             activityOpen={activityOpen}
-            onActivityChange={setActivityOpen}
+            onActivityChange={(open) => {
+              setActivityOpen(open);
+              if (open) setSystemOpen(false);
+            }}
+            systemOpen={systemOpen}
+            onSystemChange={(open) => {
+              setSystemOpen(open);
+              if (open) setActivityOpen(false);
+            }}
             onActivateSession={activateAgentTarget}
             onOpenAi={onActivateLocalAgent}
             zen={zenMode}
@@ -1526,10 +1535,10 @@ export default function App() {
                   }}
                 >
                   <div className="h-full min-h-0 pl-2 pr-0.5">
-                    <div className="terax-pane flex h-full min-h-0 flex-col">
+                    <div className="tarex-pane flex h-full min-h-0 flex-col">
                       <div
                         key={sidebarView}
-                        className="min-h-0 flex-1 terax-panel-in"
+                        className="min-h-0 flex-1 tarex-panel-in"
                       >
                         {sidebarView === "explorer" ? (
                           <FileExplorer
@@ -1579,7 +1588,7 @@ export default function App() {
                 <ResizableHandle className="w-1 rounded-full bg-transparent transition-colors duration-[var(--dur-fast)] after:w-4 hover:bg-border" />
                 <ResizablePanel id="workspace" defaultSize="78%" minSize="30%">
                   <div className="h-full min-h-0 pl-0.5 pr-2">
-                    <div className="terax-pane flex h-full min-h-0 flex-col">
+                    <div className="tarex-pane flex h-full min-h-0 flex-col">
                       <div className="relative min-h-0 flex-1">
                         <WorkspaceSurface
                           tabs={tabs}
@@ -1642,6 +1651,8 @@ export default function App() {
             onActivate={onActivateAgent}
           />
           <Toaster position="bottom-right" />
+          <LegacyImportPrompt />
+          <ImportedCommandsReview />
 
           {hasComposer ? (
             <>
@@ -1653,9 +1664,7 @@ export default function App() {
             </>
           ) : null}
 
-          {hasComposer && miniPresence.mounted ? (
-            <AiMiniWindow state={miniPresence.state} />
-          ) : null}
+          {miniPresence.mounted ? <AiMiniWindow state={miniPresence.state} /> : null}
           {askPresence.mounted ? (
             <SelectionAskAi
               state={askPresence.state}

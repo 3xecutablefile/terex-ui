@@ -2,6 +2,8 @@ type Options = {
   readonly input: HTMLTextAreaElement;
   readonly target: HTMLElement;
   readonly getSelection: () => string | null;
+  /** Grid selection must be cleared after the native Cut command. */
+  readonly onCut?: () => void;
   readonly mouseTracking: () => boolean;
   readonly isMac: boolean;
 };
@@ -14,7 +16,7 @@ export class TerminalNativeSelection {
     options.target.addEventListener("pointerdown", this.pointerDown, true);
     options.target.addEventListener("contextmenu", this.contextMenu);
     options.input.addEventListener("copy", this.copy);
-    options.input.addEventListener("cut", this.copy);
+    options.input.addEventListener("cut", this.cut);
     options.input.addEventListener("blur", this.reset);
   }
 
@@ -31,7 +33,7 @@ export class TerminalNativeSelection {
     target.removeEventListener("pointerdown", this.pointerDown, true);
     target.removeEventListener("contextmenu", this.contextMenu);
     input.removeEventListener("copy", this.copy);
-    input.removeEventListener("cut", this.copy);
+    input.removeEventListener("cut", this.cut);
     input.removeEventListener("blur", this.reset);
   }
 
@@ -77,5 +79,10 @@ export class TerminalNativeSelection {
     if (!text || !event.clipboardData) return;
     event.preventDefault();
     event.clipboardData.setData("text/plain", text);
+  };
+
+  private readonly cut = (event: ClipboardEvent): void => {
+    this.copy(event);
+    if (event.defaultPrevented) this.options.onCut?.();
   };
 }

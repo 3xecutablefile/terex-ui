@@ -1,5 +1,6 @@
 mod env;
 mod framing;
+mod policy;
 mod session;
 
 use std::collections::HashMap;
@@ -8,7 +9,9 @@ use std::sync::{Arc, RwLock};
 
 use tauri::ipc::{Channel, Response};
 
-use crate::modules::workspace::{authorize_spawn_cwd, WorkspaceEnv, WorkspaceRegistry};
+use crate::modules::workspace::{
+    authorize_spawn_cwd, ensure_authorized, WorkspaceEnv, WorkspaceRegistry,
+};
 use session::LspSession;
 
 pub struct LspState {
@@ -31,8 +34,13 @@ impl LspState {
     }
 
     pub fn kill_all(&self) {
-        let drained: Vec<Arc<LspSession>> =
-            self.sessions.write().unwrap().drain().map(|(_, s)| s).collect();
+        let drained: Vec<Arc<LspSession>> = self
+            .sessions
+            .write()
+            .unwrap()
+            .drain()
+            .map(|(_, s)| s)
+            .collect();
         for session in drained {
             session.kill();
         }
@@ -46,6 +54,9 @@ pub fn lsp_host_pid() -> u32 {
 
 #[tauri::command]
 pub async fn lsp_detect(command: String) -> Option<String> {
+    if policy::validate_command(&command).is_err() {
+        return None;
+    }
     tauri::async_runtime::spawn_blocking(move || {
         env::resolve_binary(&command).map(|p| p.to_string_lossy().into_owned())
     })
@@ -73,8 +84,14 @@ pub async fn lsp_spawn(
     if workspace.is_wsl() {
         return Err("lsp: WSL workspaces are not supported yet".into());
     }
+    // Shape and environment checks run first so a malformed request never
+    // reaches the confirmation dialog.
+    policy::validate_request(&command, &args, env.as_ref())?;
     let root = authorize_spawn_cwd(&registry, Some(root.as_str()), &workspace)?
         .ok_or("lsp: workspace root is required")?;
+    // Shipped presets pass silently; anything else is confirmed once in a
+    // native dialog and then remembered by Rust.
+    policy::authorize(&app, &command, &args).await?;
 
     let id = state.next_id.fetch_add(1, Ordering::Relaxed);
     let spawn_log = format!("cmd={command} root={}", root.display());
@@ -102,16 +119,22 @@ pub async fn lsp_spawn(
     if exited {
         state.take(id);
     }
-    log::info!("lsp spawned id={id} {spawn_log}");
+    log::debug!("lsp spawned id={id} {spawn_log}");
     Ok(id)
 }
 
 #[tauri::command]
-pub async fn lsp_resolve_root(path: String, markers: Vec<String>) -> Option<String> {
+pub async fn lsp_resolve_root(
+    path: String,
+    markers: Vec<String>,
+    registry: tauri::State<'_, WorkspaceRegistry>,
+) -> Result<Option<String>, String> {
+    // The walk stats marker files up the chain, so the starting path must sit
+    // inside the workspace or it becomes an existence oracle for arbitrary dirs.
+    ensure_authorized(&registry, &std::path::PathBuf::from(&path))?;
     tauri::async_runtime::spawn_blocking(move || resolve_root(&path, &markers))
         .await
-        .ok()
-        .flatten()
+        .map_err(|error| error.to_string())
 }
 
 // Stops below the home directory: a stray ~/package.json must not make a
