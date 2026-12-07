@@ -156,27 +156,60 @@ pushed branch rather than this macOS session.
   plan-mode gate are defense in depth, not a boundary against a hostile
   renderer.
 - **`ai_http_request` / `ai_http_stream` accept a renderer-supplied
-  `allow_private_network` flag.** With it, loopback and RFC1918 targets are
-  reachable through the Rust HTTP client. Cloud-metadata hosts and
-  link-local addresses stay blocked regardless, DNS-rebinding pinning still
-  applies, and every redirect hop is re-validated. The flag exists so local
-  model endpoints work; a compromised webview gains nothing here that the
-  PTY does not already give it, so this is accepted rather than closed.
-- **`opener:default` lets the renderer open any `http:`, `https:`,
-  `mailto:` or `tel:` URL in the system browser** and reveal an arbitrary
-  path in the file manager. Opening local *paths* was removed from the
-  capability; only URL opening and reveal remain. Worst case is driving the
-  user's browser to a hostile page, not code execution.
+  `allow_private_network` flag** (`src-tauri/src/modules/net.rs:438` and
+  `net.rs:481`, defaulting to `false`). With it, loopback and RFC1918
+  targets are reachable through the Rust HTTP client — an SSRF-shaped
+  capability: the renderer decides the network destination, and the native
+  path guards (`ensure_authorized_path`) cover filesystem paths only, not
+  network addresses. `lm_ping` does not even take the flag: it hardcodes
+  the opt-in, calling `validate_url(&probe, true)` and
+  `classify_and_collect_safe_ips(&host, true)` (`net.rs:230`,
+  `net.rs:235`), so any renderer caller can point it at loopback/RFC1918
+  hosts. Cloud-metadata hosts and link-local addresses stay blocked
+  regardless (`IpKind::BlockedMetadata` is rejected even when
+  `allow_private` is set, `net.rs:182` and `net.rs:193`; metadata
+  hostnames are rejected in `validate_url`, `net.rs:165`), DNS-rebinding
+  pinning still applies, and every redirect hop is re-validated. The flag
+  exists so local model endpoints work. The decision for this phase is
+  **document-only — no behaviour change**: this is a desktop app, the
+  renderer is the trust boundary, and a compromised webview gains nothing
+  here that the PTY does not already give it, so this is accepted rather
+  than closed.
 - **Plan mode blocks agent shell execution entirely.** `bash_run` and
   `bash_background` are refused at the native boundary while plan mode is on,
   because a shell can write files as easily as a write tool. Read-only
   investigation in a plan goes through `read_file`, `grep`, `glob` and
   `list_directory`. The app's own process management uses the separate
   `shell_*` commands and is unaffected.
-- **`frame-src` still allows `http:` and `https:`.** `connect-src` is now an
-  allowlist of the two provider endpoints plus localhost, but frames were left
-  open because the app embeds remote previews. Narrowing it needs a decision
-  on which origins the preview feature may load.
+- **`opener:default` lets the renderer open `http:`, `https:`, `mailto:`
+  or `tel:` URLs only — no other schemes.** The permission set is
+  `allow-open-url` + `allow-reveal-item-in-dir` + `allow-default-urls`
+  (`tauri-plugin-opener` 2.7.0, `permissions/default.toml`), and
+  `allow-default-urls` scopes URLs to `mailto:*`, `tel:*`, `http://*` and
+  `https://*` — in particular **no `file:` and no `javascript:`**. It also
+  reveals a path in the file manager; `revealItemInDir` is genuinely used
+  and must not be removed as a dead capability — the three call sites are
+  `src/modules/explorer/lib/contextActions.ts:19`,
+  `src/modules/desktop/FilesMenu.tsx:73`, and
+  `src/modules/editor/ImagePreview.tsx:46`. Opening local *paths* was
+  removed from the capability; only URL opening and reveal remain. Worst
+  case is driving the user's browser to a hostile page, not code execution.
+- **`frame-src` still allows `http:` and `https:`, and cannot be safely
+  narrowed to a fixed host list.** `connect-src` is now an allowlist of the
+  two provider endpoints plus localhost, but the preview address bar
+  normalizes user-entered input into arbitrary origins:
+  `normalizeUrl` in `src/modules/preview/PreviewAddressBar.tsx:236` accepts
+  any domain-shaped string and returns `https://<input>` (and any raw
+  `http:`/`https:` URL unchanged), and the preview iframe loads that URL
+  directly (`src/modules/preview/PreviewPane.tsx:157`). Any fixed origin
+  allowlist would break the preview feature, so `frame-src` stays open.
+  What contains a hostile frame is the sandbox, not the CSP: the iframe
+  (`PreviewPane.tsx:166`) is sandboxed with
+  `allow-scripts allow-same-origin allow-forms allow-popups
+  allow-popups-to-escape-sandbox allow-downloads` and omits
+  `allow-top-navigation` and `allow-top-navigation-by-user-activation`, so
+  it cannot navigate the parent webview (asserted by
+  `src/modules/preview/PreviewPane.test.ts`).
 - **An accepted custom formatter runs without per-run confirmation.** That is
   the point of the review: the user saw and applied it. Declining it at the
   quarantine prompt leaves it inert.

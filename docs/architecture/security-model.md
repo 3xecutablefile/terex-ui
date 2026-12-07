@@ -73,7 +73,25 @@ asset-protocol scope. `tauri.conf.json` therefore scopes `assetProtocol` to
 - **No `opener:allow-open-path`.** Local paths cannot be opened from the
   renderer. `opener:default` remains, which allows opening `http:`, `https:`,
   `mailto:` and `tel:` URLs in the system browser and revealing a path in the
-  file manager.
+  file manager. The set is exactly `allow-open-url` +
+  `allow-reveal-item-in-dir` + `allow-default-urls` (`tauri-plugin-opener`
+  2.7.0, `permissions/default.toml`), and `allow-default-urls` scopes URLs
+  to `mailto:*`, `tel:*`, `http://*` and `https://*` — no `file:` and no
+  `javascript:`. `revealItemInDir` is genuinely used, not a dead capability:
+  `src/modules/explorer/lib/contextActions.ts:19`,
+  `src/modules/desktop/FilesMenu.tsx:73`, and
+  `src/modules/editor/ImagePreview.tsx:46`.
+- **`frame-src` stays `http:`/`https:` by necessity.** The CSP in
+  `src-tauri/tauri.conf.json` cannot narrow frames to a fixed host list
+  because the preview address bar accepts arbitrary user-entered origins:
+  `normalizeUrl` (`src/modules/preview/PreviewAddressBar.tsx:236`) turns any
+  domain-shaped input into `https://<input>`, and the iframe loads it
+  (`src/modules/preview/PreviewPane.tsx:157`). The containment is the
+  sandbox instead: `PreviewPane.tsx:166` grants scripts/same-origin/forms/
+  popups/downloads but omits `allow-top-navigation` and
+  `allow-top-navigation-by-user-activation`, so a hostile frame cannot
+  navigate the parent webview (`src/modules/preview/PreviewPane.test.ts`
+  asserts this).
 - **LSP spawns** go through `src-tauri/src/modules/lsp/policy.rs`: a preset
   allowlist of known servers with bounded argument templates. A custom server
   requires a native confirmation, and the answer is stored in a file the
@@ -107,11 +125,25 @@ Auto-send after approval uses `lastAssistantMessageIsCompleteWithApprovalRespons
 4. Pin reqwest to the resolved IPs so a second DNS lookup cannot return a different address (DNS rebinding).
 
 Local LLM endpoints are reachable only when the caller passes
-`allow_private_network` (`ai_http_request` / `ai_http_stream`), which the
-frontend sets for the agent's local proxy. Cloud metadata hosts and
-link-local addresses stay blocked regardless of that flag, and every
-redirect hop is re-validated against the same scheme, userinfo and
-metadata rules as the original URL.
+`allow_private_network` (`ai_http_request` / `ai_http_stream`, defaulted to
+`false` at `net.rs:440` and `net.rs:484`), which the frontend sets for the
+agent's local proxy (`src/modules/ai/lib/agent.ts:31`). Cloud metadata hosts
+and link-local addresses stay blocked regardless of that flag, and every
+redirect hop is re-validated against the same scheme, userinfo and metadata
+rules as the original URL.
+
+**Residual risk (accepted, document-only — no behaviour change this
+phase).** `allow_private_network` is renderer-supplied, so a hostile renderer
+can direct the Rust HTTP client at loopback/RFC1918 destinations —
+SSRF-shaped access that the filesystem path guards
+(`ensure_authorized_path`) do not cover, because they authorize paths, not
+network destinations. `lm_ping` is worse in form: it hardcodes the opt-in
+(`net.rs:230` and `net.rs:235` pass `true` unconditionally), so every caller
+of that command reaches private hosts. This is accepted rather than closed
+because Tarex is a desktop app and the renderer is the trust boundary — a
+compromised webview already has the PTY. Link-local and cloud-metadata
+addresses remain blocked even with the flag on (`IpKind::BlockedMetadata`,
+`net.rs:182`/`net.rs:193`).
 
 ## Secret storage
 
