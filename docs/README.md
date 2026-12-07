@@ -37,3 +37,4 @@ repository and are not included in the application bundle.
 ## Contributing guides
 
 - [Testing](contributing/testing.md) - the testing contract, how to run checks, and what makes a good core-subsystem test.
+- [Release signing](contributing/release-signing.md) - what the updater signs, where the keypair lives, the release pipeline stages, the `dry_run` input, and the checks that gate publishing.

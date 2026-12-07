@@ -207,6 +207,10 @@ workflow signs the built EXE and MSI before computing updater signatures and
 fails if either file does not verify. See
 [docs/architecture/windows-code-signing.md](docs/architecture/windows-code-signing.md).
 
+The full signing and release-run process, including the `dry_run` input and
+the checks that gate publishing, is documented in
+[docs/contributing/release-signing.md](docs/contributing/release-signing.md).
+
 ## Credits And License
 
 Tarex UI is derived from [Terex UI](https://github.com/3xecutablefile/terex-ui),
