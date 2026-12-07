@@ -59,6 +59,15 @@ const SECRET_BASENAME_PATTERNS: RegExp[] = [
 ];
 
 /**
+ * True when a bare filename looks like a credential. Directory listings hand
+ * the model names only, and the native listing cannot drop them without also
+ * hiding dotfiles from the user's explorer, so the tool filters names here.
+ */
+export function isSensitiveName(name: string): boolean {
+  return SECRET_BASENAME_PATTERNS.some((pattern) => pattern.test(name));
+}
+
+/**
  * Protected directories. Matched as **exact path** OR **prefix where the next
  * char is a separator** — never raw substring. Listed without trailing slash;
  * the comparator handles separators.

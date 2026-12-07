@@ -22,6 +22,7 @@ import {
 import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
 
 const ActivityPanel = lazy(() => import("@/modules/desktop/ActivityPanel").then((module) => ({ default: module.ActivityPanel })));
+const SystemMonitor = lazy(() => import("@/modules/system/SystemMonitor").then((module) => ({ default: module.SystemMonitor })));
 
 type Props = {
   children: ReactNode;
@@ -35,6 +36,8 @@ type Props = {
   activeLeafId: number | null;
   activityOpen: boolean;
   onActivityChange: (open: boolean) => void;
+  systemOpen: boolean;
+  onSystemChange: (open: boolean) => void;
   onActivateSession: (tabId: number, leafId: number) => void;
   onOpenAi: () => void;
   zen: boolean;
@@ -59,10 +62,31 @@ type Props = {
 };
 
 export function Desktop(props: Props) {
-  const [fileMode, setFileMode] = useState(true);
+  const [fileMode, setFileModeState] = useState(true);
   const [nativeEditMenu, setNativeEditMenu] = useState(false);
   const [selection, setSelection] = useState("");
   const activityButton = useRef<HTMLButtonElement>(null);
+  const taskButton = useRef<HTMLButtonElement>(null);
+  // Workspace restore semantics: opening the AI panel captures the current
+  // FILES/WORKSPACE mode and switches to WORKSPACE; closing the panel puts it
+  // back — unless the user changed the mode manually while AI was open.
+  const fileModeRef = useRef(fileMode);
+  useEffect(() => {
+    fileModeRef.current = fileMode;
+  }, [fileMode]);
+  const preAiFileMode = useRef<boolean | null>(null);
+  const fileModeTouchedByUser = useRef(false);
+  /** User-driven mode switch — cancels a pending restore-on-AI-close. */
+  const setFileMode = (next: boolean) => {
+    fileModeTouchedByUser.current = true;
+    setFileModeState(next);
+  };
+  /** Opening the AI surface: capture once, then show the workspace view. */
+  const openAiView = () => {
+    if (preAiFileMode.current === null)
+      preAiFileMode.current = fileModeRef.current;
+    setFileModeState(false);
+  };
   const [compact, setCompact] = useState(() => window.matchMedia("(max-width: 1100px)").matches);
   useEffect(() => {
     const query = window.matchMedia("(max-width: 1100px)");
@@ -72,9 +96,16 @@ export function Desktop(props: Props) {
   }, []);
   const activityOpen = props.activityOpen && !props.zen;
   const activityExclusive = activityOpen && compact;
+  const taskOpen = props.systemOpen && !props.zen;
+  const taskExclusive = taskOpen && compact;
+  const exclusive = activityExclusive || taskExclusive;
   const closeActivity = () => {
     props.onActivityChange(false);
     requestAnimationFrame(() => activityButton.current?.focus());
+  };
+  const closeTasks = () => {
+    props.onSystemChange(false);
+    requestAnimationFrame(() => taskButton.current?.focus());
   };
   const telemetry = useTelemetry(!props.zen);
   const files = useDesktopFiles(
@@ -85,18 +116,27 @@ export function Desktop(props: Props) {
     },
     props.scopeKey,
     props.onNavigate,
-    fileMode && !props.zen && !activityExclusive,
+    fileMode && !props.zen && !exclusive,
   );
   useEffect(() => {
-    if (!props.terminalActive) setFileMode(false);
+    if (!props.terminalActive) setFileModeState(false);
   }, [props.terminalActive]);
   useEffect(() => {
-    if (props.aiOpen) setFileMode(false);
+    if (props.aiOpen) {
+      if (preAiFileMode.current === null)
+        preAiFileMode.current = fileModeRef.current;
+      fileModeTouchedByUser.current = false;
+      setFileModeState(false);
+    } else if (preAiFileMode.current !== null) {
+      const prev = preAiFileMode.current;
+      preAiFileMode.current = null;
+      if (!fileModeTouchedByUser.current) setFileModeState(prev);
+    }
   }, [props.aiOpen]);
   const previousTab = useRef({ id: props.activeId, ready: false });
   useEffect(() => {
     if (previousTab.current.ready && previousTab.current.id !== props.activeId)
-      setFileMode(false);
+      setFileModeState(false);
     previousTab.current = { id: props.activeId, ready: props.ready };
   }, [props.activeId, props.ready]);
   const disk = telemetry.snapshot?.disks
@@ -110,7 +150,7 @@ export function Desktop(props: Props) {
         disabled={nativeEditMenu}
       >
         <div
-          className={`terex-desktop ${props.zen ? "is-zen" : ""}`}
+          className={`tarex-desktop ${props.zen ? "is-zen" : ""}`}
           onPointerDownCapture={(event) =>
             setNativeEditMenu(
               !!(event.target as HTMLElement).closest(
@@ -130,10 +170,10 @@ export function Desktop(props: Props) {
           onContextMenuCapture={() => setSelection(props.getSelection())}
         >
           <div
-            className={`terex-topline ${IS_MAC ? "has-native-controls" : ""} ${USE_CUSTOM_WINDOW_CONTROLS ? "has-custom-controls" : ""}`}
+            className={`tarex-topline ${IS_MAC ? "has-native-controls" : ""} ${USE_CUSTOM_WINDOW_CONTROLS ? "has-custom-controls" : ""}`}
             data-tauri-drag-region
           >
-            <strong>TEREX UI</strong>
+            <strong>TAREX UI</strong>
             <nav aria-label="Workspace views">
               <button
                 type="button"
@@ -149,8 +189,11 @@ export function Desktop(props: Props) {
               >
                 WORKSPACE
               </button>
-              <button ref={activityButton} type="button" aria-expanded={activityOpen} aria-controls="terex-activity-panel" onClick={() => props.onActivityChange(!activityOpen)}>
+              <button ref={activityButton} type="button" aria-expanded={activityOpen} aria-controls="tarex-activity-panel" onClick={() => props.onActivityChange(!activityOpen)}>
                 ACTIVITY
+              </button>
+              <button ref={taskButton} type="button" aria-expanded={taskOpen} aria-controls="tarex-task-panel" onClick={() => props.onSystemChange(!taskOpen)}>
+                TASKS
               </button>
               <button type="button" onClick={props.onCommands}>
                 COMMANDS
@@ -161,27 +204,28 @@ export function Desktop(props: Props) {
             </nav>
             <WindowControls />
           </div>
-          <div className="terex-top-deck">
+          <div className="tarex-top-deck">
             {!props.zen && <SystemRail {...telemetry} />}
             <div
-              className="terex-workspace"
+              className="tarex-workspace"
               data-file-mode={fileMode && !props.zen}
               data-activity-exclusive={activityExclusive}
+              data-task-exclusive={taskExclusive}
             >
-              <div className="terex-workspace-main" inert={activityExclusive} aria-hidden={activityExclusive}>
+              <div className="tarex-workspace-main" inert={exclusive} aria-hidden={exclusive}>
               <div
-                className="terex-workspace-content"
+                className="tarex-workspace-content"
                 inert={fileMode && !props.zen}
               >
-                <WorkspaceVisibility.Provider value={(!fileMode || props.zen) && !activityExclusive}>
+                <WorkspaceVisibility.Provider value={(!fileMode || props.zen) && !exclusive}>
                   <OpenFilesView.Provider value={() => setFileMode(true)}>
                     {props.children}
                   </OpenFilesView.Provider>
                 </WorkspaceVisibility.Provider>
               </div>
               {fileMode && !props.zen && (
-                <div className="terex-browser-surface">
-                  <div className="terex-browser-tabs">
+                <div className="tarex-browser-surface">
+                  <div className="tarex-browser-tabs">
                     <button
                       type="button"
                       className="selected"
@@ -195,7 +239,7 @@ export function Desktop(props: Props) {
                     <button
                       type="button"
                       onClick={() => {
-                        setFileMode(false);
+                        openAiView();
                         props.onAi();
                       }}
                     >
@@ -232,8 +276,13 @@ export function Desktop(props: Props) {
                 </div>
               )}
               </div>
+              {taskOpen && (
+                <Suspense fallback={<div className="tarex-activity-loading-panel" role="status">Loading Task Manager…</div>}>
+                  <SystemMonitor cwd={props.cwd} onClose={closeTasks} />
+                </Suspense>
+              )}
               {activityOpen && (
-                <Suspense fallback={<div className="terex-activity-loading-panel" role="status">Loading Activity…</div>}>
+                <Suspense fallback={<div className="tarex-activity-loading-panel" role="status">Loading Activity…</div>}>
                   <ActivityPanel
                     tabs={props.tabs}
                     activeTabId={props.activeId}
@@ -245,7 +294,7 @@ export function Desktop(props: Props) {
                       props.onActivateSession(tabId, leafId);
                     }}
                     onOpenAi={() => {
-                      setFileMode(false);
+                      openAiView();
                       props.onActivityChange(false);
                       props.onOpenAi();
                     }}
@@ -274,7 +323,7 @@ export function Desktop(props: Props) {
             />}
           </div>
           {!props.zen && (
-            <footer className="terex-footer">
+            <footer className="tarex-footer">
               <span>
                 MOUNT {disk?.mount ?? "/"} /{" "}
                 {disk
@@ -286,7 +335,7 @@ export function Desktop(props: Props) {
                   ? `${bytes(disk.available)} AVAILABLE`
                   : "NATIVE FILESYSTEM"}
               </span>
-              <span>TEREX UI</span>
+              <span>TAREX UI</span>
             </footer>
           )}
         </div>

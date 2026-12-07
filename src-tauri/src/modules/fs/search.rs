@@ -4,7 +4,9 @@ use nucleo_matcher::{Config, Matcher, Utf32Str};
 use serde::Serialize;
 
 use super::to_canon;
-use crate::modules::workspace::{resolve_path, WorkspaceEnv};
+use super::tree::is_dev_config_file;
+use crate::modules::fs::protect::readable_violation;
+use crate::modules::workspace::{ensure_authorized, resolve_path, WorkspaceEnv, WorkspaceRegistry};
 
 #[derive(Serialize, Clone)]
 pub struct SearchHit {
@@ -51,6 +53,19 @@ pub fn fs_search(
     limit: Option<usize>,
     workspace: Option<WorkspaceEnv>,
     show_hidden: Option<bool>,
+    registry: tauri::State<'_, WorkspaceRegistry>,
+) -> Result<SearchResult, String> {
+    let workspace = WorkspaceEnv::from_option(workspace);
+    ensure_authorized(&registry, &resolve_path(&root, &workspace))?;
+    fs_search_impl(root, query, limit, &workspace, show_hidden)
+}
+
+pub fn fs_search_impl(
+    root: String,
+    query: String,
+    limit: Option<usize>,
+    workspace: &WorkspaceEnv,
+    show_hidden: Option<bool>,
 ) -> Result<SearchResult, String> {
     let q = query.trim();
     if q.is_empty() {
@@ -61,8 +76,7 @@ pub fn fs_search(
     }
     let cap = limit.unwrap_or(200).min(1000);
     let show_hidden = show_hidden.unwrap_or(false);
-    let workspace = WorkspaceEnv::from_option(workspace);
-    let root_path = resolve_path(&root, &workspace);
+    let root_path = resolve_path(&root, workspace);
     if !root_path.is_dir() {
         return Err(format!("not a directory: {root}"));
     }
@@ -72,23 +86,37 @@ pub fn fs_search(
     let mut truncated = false;
 
     let walker = WalkBuilder::new(&root_path)
-        .hidden(!show_hidden)
+        // Never rely on the walker's hidden filter: allowlisted dev-config
+        // files must be matchable even with `show_hidden=false`, while
+        // dot-directories are pruned below instead.
+        .hidden(false)
         .git_ignore(true)
         .git_global(true)
         .git_exclude(true)
         .ignore(true)
         .parents(true)
         .follow_links(false)
-        .filter_entry(|dent| {
+        .filter_entry(move |dent| {
             // Prune known-heavy dirs even when no .gitignore is present (e.g.
             // searching from $HOME).
             if dent.depth() == 0 {
                 return true;
             }
-            match dent.file_name().to_str() {
-                Some(name) => !PRUNE_DIRS.contains(&name),
-                None => true,
+            let Some(name) = dent.file_name().to_str() else {
+                return true;
+            };
+            if PRUNE_DIRS.contains(&name) {
+                return false;
             }
+            if show_hidden {
+                return true;
+            }
+            // Hidden mode: match allowlisted dev-config files, but never
+            // descend into dot-directories (`.git`, `.github`, …).
+            if !name.starts_with('.') {
+                return true;
+            }
+            dent.file_type().map(|t| t.is_file()).unwrap_or(false) && is_dev_config_file(name)
         })
         .build();
 
@@ -102,6 +130,10 @@ pub fn fs_search(
         if path == root_path {
             continue;
         }
+        // Never surface credential-shaped files in fuzzy results.
+        if readable_violation(path).is_some() {
+            continue;
+        }
         let rel = match path.strip_prefix(&root_path) {
             Ok(r) => to_canon(r),
             Err(_) => continue,
@@ -112,7 +144,7 @@ pub fn fs_search(
             .unwrap_or_default();
         let is_dir = dent.file_type().map(|t| t.is_dir()).unwrap_or(false);
         cands.push(SearchHit {
-            path: display_path(path, &root_path, &root, &workspace),
+            path: display_path(path, &root_path, &root, workspace),
             rel,
             name,
             is_dir,
@@ -160,6 +192,19 @@ pub fn fs_list_files(
     max_depth: Option<usize>,
     workspace: Option<WorkspaceEnv>,
     show_hidden: Option<bool>,
+    registry: tauri::State<'_, WorkspaceRegistry>,
+) -> Result<ListFilesResult, String> {
+    let workspace = WorkspaceEnv::from_option(workspace);
+    ensure_authorized(&registry, &resolve_path(&root, &workspace))?;
+    fs_list_files_impl(root, limit, max_depth, &workspace, show_hidden)
+}
+
+pub fn fs_list_files_impl(
+    root: String,
+    limit: Option<usize>,
+    max_depth: Option<usize>,
+    workspace: &WorkspaceEnv,
+    show_hidden: Option<bool>,
 ) -> Result<ListFilesResult, String> {
     const DEFAULT_LIMIT: usize = 2_000;
     const HARD_LIMIT: usize = 10_000;
@@ -169,8 +214,7 @@ pub fn fs_list_files(
     let cap = limit.unwrap_or(DEFAULT_LIMIT).clamp(1, HARD_LIMIT);
     let depth = max_depth.unwrap_or(DEFAULT_DEPTH).clamp(1, HARD_DEPTH);
     let show_hidden = show_hidden.unwrap_or(false);
-    let workspace = WorkspaceEnv::from_option(workspace);
-    let root_path = resolve_path(&root, &workspace);
+    let root_path = resolve_path(&root, workspace);
     if !root_path.is_dir() {
         return Err(format!("not a directory: {root}"));
     }
@@ -210,6 +254,9 @@ pub fn fs_list_files(
             continue;
         }
         let path = dent.path();
+        if readable_violation(path).is_some() {
+            continue;
+        }
         let rel = match path.strip_prefix(&root_path) {
             Ok(r) => to_canon(r),
             Err(_) => continue,

@@ -1,6 +1,6 @@
 import type { GhosttyTerminalModelApi } from "@/modules/terminal/ghostty/GhosttyTerminalModel";
 import { readFile } from "node:fs/promises";
-import { TeraxGhostty } from "@terax/ghostty-core/adapted";
+import { TarexGhostty } from "@tarex/ghostty-core/adapted";
 import { describe, expect, it, vi } from "vitest";
 import {
   GhosttyInputController,
@@ -124,7 +124,7 @@ describe("GhosttyInputController", () => {
           import.meta.url,
         ),
       );
-      const core = await TeraxGhostty.loadBytes(Uint8Array.from(bytes).buffer);
+      const core = await TarexGhostty.loadBytes(Uint8Array.from(bytes).buffer);
       const terminal = core.createTerminal(80, 24);
       const input = new FakeTextArea();
       const onData = vi.fn();
@@ -229,7 +229,7 @@ describe("GhosttyInputController", () => {
           import.meta.url,
         ),
       );
-      const core = await TeraxGhostty.loadBytes(Uint8Array.from(bytes).buffer);
+      const core = await TarexGhostty.loadBytes(Uint8Array.from(bytes).buffer);
       const terminal = core.createTerminal(80, 24);
       const input = new FakeTextArea();
       const onData = vi.fn();
@@ -373,6 +373,212 @@ describe("GhosttyInputController", () => {
     input.dispatchEvent(handled);
     expect(onData).toHaveBeenCalledOnce();
     controller.dispose();
+  });
+
+  it("claims Ctrl+Shift+C only while a selection exists and otherwise reaches the PTY", () => {
+    const input = new FakeTextArea();
+    const onData = vi.fn();
+    const encodeKey = vi.fn(() => new Uint8Array([27, 99]));
+    const onCopy = vi.fn(() => true);
+    const controller = new GhosttyInputController({
+      model: { ...inputModel(), encodeKey },
+      input: input as unknown as HTMLTextAreaElement,
+      pointerTarget: new FakeElement() as unknown as HTMLElement,
+      cellSize: () => ({ width: 10, height: 20 }),
+      isMac: false,
+      onCopy,
+      onData,
+    });
+    try {
+      const copy = keyboardEvent({
+        key: "C",
+        code: "KeyC",
+        ctrlKey: true,
+        shiftKey: true,
+      });
+      input.dispatchEvent(copy);
+      expect(copy.defaultPrevented).toBe(true);
+      expect(onCopy).toHaveBeenCalledOnce();
+      expect(encodeKey).not.toHaveBeenCalled();
+      expect(onData).not.toHaveBeenCalled();
+
+      onCopy.mockReturnValue(false);
+      const noSelection = keyboardEvent({
+        key: "C",
+        code: "KeyC",
+        ctrlKey: true,
+        shiftKey: true,
+      });
+      input.dispatchEvent(noSelection);
+      expect(noSelection.defaultPrevented).toBe(true);
+      expect(onCopy).toHaveBeenCalledTimes(2);
+      expect(encodeKey).toHaveBeenCalledOnce();
+      expect(onData).toHaveBeenCalledOnce();
+    } finally {
+      controller.dispose();
+    }
+  });
+
+  it("copies plain Ctrl+C only while text is selected and otherwise interrupts", () => {
+    const input = new FakeTextArea();
+    const onData = vi.fn();
+    const encodeKey = vi.fn(() => new Uint8Array([3]));
+    const onCopy = vi.fn(() => true);
+    const getSelection = vi.fn((): string | null => "selected output");
+    const controller = new GhosttyInputController({
+      model: { ...inputModel(), encodeKey },
+      input: input as unknown as HTMLTextAreaElement,
+      pointerTarget: new FakeElement() as unknown as HTMLElement,
+      cellSize: () => ({ width: 10, height: 20 }),
+      isMac: false,
+      getSelection,
+      onCopy,
+      onData,
+    });
+    try {
+      const copy = keyboardEvent({ key: "c", code: "KeyC", ctrlKey: true });
+      input.dispatchEvent(copy);
+      expect(copy.defaultPrevented).toBe(true);
+      expect(onCopy).toHaveBeenCalledOnce();
+      expect(encodeKey).not.toHaveBeenCalled();
+      expect(onData).not.toHaveBeenCalled();
+
+      getSelection.mockReturnValue(null);
+      const interrupt = keyboardEvent({
+        key: "c",
+        code: "KeyC",
+        ctrlKey: true,
+      });
+      input.dispatchEvent(interrupt);
+      expect(interrupt.defaultPrevented).toBe(true);
+      expect(onCopy).toHaveBeenCalledOnce();
+      expect(encodeKey).toHaveBeenCalledOnce();
+      expect(new TextDecoder().decode(onData.mock.calls[0][0])).toBe("\x03");
+    } finally {
+      controller.dispose();
+    }
+  });
+
+  it("cuts the selected text on Ctrl+X and only then clears the selection", () => {
+    const input = new FakeTextArea();
+    const onData = vi.fn();
+    const encodeKey = vi.fn(() => new Uint8Array([24]));
+    const onCopy = vi.fn(() => true);
+    const onCut = vi.fn();
+    const getSelection = vi.fn((): string | null => "cut me");
+    const controller = new GhosttyInputController({
+      model: { ...inputModel(), encodeKey },
+      input: input as unknown as HTMLTextAreaElement,
+      pointerTarget: new FakeElement() as unknown as HTMLElement,
+      cellSize: () => ({ width: 10, height: 20 }),
+      isMac: false,
+      getSelection,
+      onCopy,
+      onCut,
+      onData,
+    });
+    try {
+      const cut = keyboardEvent({ key: "x", code: "KeyX", ctrlKey: true });
+      input.dispatchEvent(cut);
+      expect(cut.defaultPrevented).toBe(true);
+      expect(onCopy).toHaveBeenCalledOnce();
+      expect(onCut).toHaveBeenCalledOnce();
+      expect(encodeKey).not.toHaveBeenCalled();
+
+      getSelection.mockReturnValue(null);
+      const empty = keyboardEvent({ key: "x", code: "KeyX", ctrlKey: true });
+      input.dispatchEvent(empty);
+      expect(empty.defaultPrevented).toBe(true);
+      expect(onCut).toHaveBeenCalledOnce();
+      expect(encodeKey).toHaveBeenCalledOnce();
+      expect(new TextDecoder().decode(onData.mock.calls[0][0])).toBe("\x18");
+    } finally {
+      controller.dispose();
+    }
+  });
+
+  it("cuts with Cmd+X on macOS and leaves an empty Cmd+X to the native menu", () => {
+    const input = new FakeTextArea();
+    const onData = vi.fn();
+    const encodeKey = vi.fn(() => new Uint8Array([24]));
+    const onCopy = vi.fn(() => true);
+    const onCut = vi.fn();
+    const getSelection = vi.fn((): string | null => "mac selection");
+    const controller = new GhosttyInputController({
+      model: { ...inputModel(), encodeKey },
+      input: input as unknown as HTMLTextAreaElement,
+      pointerTarget: new FakeElement() as unknown as HTMLElement,
+      cellSize: () => ({ width: 10, height: 20 }),
+      isMac: true,
+      getSelection,
+      onCopy,
+      onCut,
+      onData,
+    });
+    try {
+      const cut = keyboardEvent({ key: "x", code: "KeyX", metaKey: true });
+      input.dispatchEvent(cut);
+      expect(cut.defaultPrevented).toBe(true);
+      expect(onCopy).toHaveBeenCalledOnce();
+      expect(onCut).toHaveBeenCalledOnce();
+      expect(encodeKey).not.toHaveBeenCalled();
+
+      getSelection.mockReturnValue(null);
+      const empty = keyboardEvent({ key: "x", code: "KeyX", metaKey: true });
+      input.dispatchEvent(empty);
+      expect(empty.defaultPrevented).toBe(false);
+      expect(onCut).toHaveBeenCalledOnce();
+      expect(onData).not.toHaveBeenCalled();
+    } finally {
+      controller.dispose();
+    }
+  });
+
+  it("pastes on plain Ctrl+V as well as Ctrl+Shift+V", async () => {
+    const input = new FakeTextArea();
+    const onData = vi.fn();
+    const encodeKey = vi.fn(() => new Uint8Array([22]));
+    const model = inputModel();
+    const controller = new GhosttyInputController({
+      model: {
+        ...model,
+        encodeKey,
+        modes: () => ({ ...model.modes(), bracketedPaste: true }),
+      },
+      input: input as unknown as HTMLTextAreaElement,
+      pointerTarget: new FakeElement() as unknown as HTMLElement,
+      cellSize: () => ({ width: 10, height: 20 }),
+      isMac: false,
+      onCopy: () => false,
+      onData,
+    });
+    try {
+      clipboard.readTerminalPaste.mockResolvedValue("hello");
+      const paste = keyboardEvent({ key: "v", code: "KeyV", ctrlKey: true });
+      input.dispatchEvent(paste);
+      expect(paste.defaultPrevented).toBe(true);
+      await vi.waitFor(() => expect(onData).toHaveBeenCalledTimes(1));
+      expect(new TextDecoder().decode(onData.mock.calls[0][0])).toBe(
+        "\x1b[200~hello\x1b[201~",
+      );
+
+      clipboard.readTerminalPaste.mockClear();
+      const shifted = keyboardEvent({
+        key: "V",
+        code: "KeyV",
+        ctrlKey: true,
+        shiftKey: true,
+      });
+      input.dispatchEvent(shifted);
+      expect(shifted.defaultPrevented).toBe(true);
+      await vi.waitFor(() => expect(onData).toHaveBeenCalledTimes(2));
+      expect(clipboard.readTerminalPaste).toHaveBeenCalledOnce();
+      expect(new TextDecoder().decode(onData.mock.calls[1][0])).toBe(
+        "\x1b[200~hello\x1b[201~",
+      );
+    } finally {
+      controller.dispose();
+    }
   });
 
   it("commits IME text once and leaves dead-key composition to the webview", () => {

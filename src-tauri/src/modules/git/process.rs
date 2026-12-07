@@ -15,9 +15,9 @@ use crate::modules::git::types::{
     GitOutput, TextSource, DEFAULT_TIMEOUT_SECS, MAX_FILE_BYTES, MAX_OUTPUT_BYTES,
     MAX_TIMEOUT_SECS, MIN_GIT_VERSION,
 };
-use crate::modules::workspace::WorkspaceEnv;
 #[cfg(windows)]
 use crate::modules::workspace::validate_wsl_distro_name;
+use crate::modules::workspace::WorkspaceEnv;
 
 #[derive(Clone)]
 enum Availability {
@@ -314,6 +314,7 @@ fn build_git_command(
         validate_wsl_distro_name(distro)
             .map_err(|_| GitError::command("unsafe WSL distro name", distro.clone()))?;
         let mut cmd = Command::new("wsl.exe");
+        cmd.env("PATH", crate::modules::windows_env::effective_path());
         cmd.arg("-d").arg(distro);
         if let Some(cwd) = cwd.filter(|s| !s.is_empty()) {
             cmd.arg("--cd").arg(cwd);
@@ -324,6 +325,10 @@ fn build_git_command(
     }
 
     let mut cmd = Command::new("git");
+    // Registry-merged PATH: git (or its helpers) may live in a directory
+    // added to the user PATH after Tarex started.
+    #[cfg(windows)]
+    cmd.env("PATH", crate::modules::windows_env::effective_path());
     cmd.args(args);
     if let Some(dir) = cwd.filter(|s| !s.is_empty()) {
         cmd.current_dir(Path::new(dir));
@@ -567,10 +572,10 @@ mod tests {
 
     #[test]
     fn leaves_unrelated_stderr_untouched() {
-        assert!(
-            classify_auth_error("fatal: not a git repository (or any of the parent directories)")
-                .is_none()
-        );
+        assert!(classify_auth_error(
+            "fatal: not a git repository (or any of the parent directories)"
+        )
+        .is_none());
         assert!(classify_auth_error("").is_none());
         assert!(
             classify_auth_error("error: RPC failed because the HTTP client could not connect")

@@ -6,7 +6,7 @@ use std::time::UNIX_EPOCH;
 use ignore::WalkBuilder;
 use serde::Serialize;
 
-use crate::modules::workspace::{resolve_path, WorkspaceEnv};
+use crate::modules::workspace::{ensure_authorized, resolve_path, WorkspaceEnv, WorkspaceRegistry};
 
 #[derive(Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -41,11 +41,26 @@ fn in_git_repo(dir: &Path) -> bool {
     }
 }
 
+// Development configuration files that stay visible even when the user has
+// hidden dot-prefixed entries. Files only: directories (`.git`, `.github`, …)
+// and sensitive names (`.env`, `.ssh`) are deliberately not allowlisted.
+pub fn is_dev_config_file(name: &str) -> bool {
+    matches!(
+        name,
+        ".gitignore" | ".gitattributes" | ".editorconfig" | ".dockerignore"
+    )
+}
+
 // Immediate children of `dir` that git does not ignore. Outside a repo every
 // name is returned, so nothing is dimmed.
-fn git_non_ignored_names(dir: &Path, show_hidden: bool) -> HashSet<String> {
+//
+// Hidden entries are always walked: this set only decorates entries that are
+// already being listed, and an allowlisted dotfile (`.gitignore`, …) must be
+// checked against git's rules even when `show_hidden` is off — otherwise it
+// would be missing from the set and falsely flagged `gitignored`.
+fn git_non_ignored_names(dir: &Path) -> HashSet<String> {
     WalkBuilder::new(dir)
-        .hidden(!show_hidden)
+        .hidden(false)
         .git_ignore(true)
         .git_global(true)
         .git_exclude(true)
@@ -127,21 +142,45 @@ fn natural_cmp(a: &str, b: &str) -> Ordering {
 
 /// Lists immediate children of `path`. Dirs first, then files, each sorted
 /// with `natural_cmp` (numeric-aware, case-insensitive). Dot-prefixed entries
-/// (files and dirs) are hidden unless `show_hidden` is set. `git_decorations`
-/// opts into the per-entry `gitignored` flag; off by default so non-explorer
-/// callers pay nothing.
+/// (files and dirs) are hidden unless `show_hidden` is set, except recognised
+/// dev-config files (see [`is_dev_config_file`]) which are always listed.
+/// `git_decorations` opts into the per-entry `gitignored` flag; off by default
+/// so non-explorer callers pay nothing.
 #[tauri::command]
 pub async fn fs_read_dir(
     path: String,
     show_hidden: bool,
     git_decorations: Option<bool>,
     workspace: Option<WorkspaceEnv>,
+    registry: tauri::State<'_, WorkspaceRegistry>,
 ) -> Result<Vec<DirEntry>, String> {
+    // Authorized here rather than inside the blocking task: `State` borrows the
+    // app and cannot be moved into `spawn_blocking`.
+    ensure_authorized(
+        &registry,
+        &resolve_path(&path, &WorkspaceEnv::from_option(workspace.clone())),
+    )?;
     tauri::async_runtime::spawn_blocking(move || {
         read_dir_sync(path, show_hidden, git_decorations, workspace)
     })
     .await
     .map_err(|error| error.to_string())?
+}
+
+/// The `fs_read_dir` command body without the `tauri::State` wrapper, so
+/// integration tests can drive it with a plain `&WorkspaceRegistry`.
+pub fn read_dir_checked(
+    path: String,
+    show_hidden: bool,
+    git_decorations: Option<bool>,
+    workspace: Option<WorkspaceEnv>,
+    registry: &WorkspaceRegistry,
+) -> Result<Vec<DirEntry>, String> {
+    ensure_authorized(
+        registry,
+        &resolve_path(&path, &WorkspaceEnv::from_option(workspace.clone())),
+    )?;
+    read_dir_sync(path, show_hidden, git_decorations, workspace)
 }
 
 pub fn read_dir_sync(
@@ -161,7 +200,7 @@ pub fn read_dir_sync(
     // each child for a nested `.git`, which trips macOS folder-access prompts.
     let git_decorations = git_decorations.unwrap_or(false) && in_git_repo(&root);
     let git_visible = if git_decorations {
-        git_non_ignored_names(&root, show_hidden)
+        git_non_ignored_names(&root)
     } else {
         HashSet::new()
     };
@@ -189,7 +228,10 @@ pub fn read_dir_sync(
                 EntryKind::File
             };
 
-            if name.starts_with('.') && !show_hidden {
+            if name.starts_with('.')
+                && !show_hidden
+                && !(is_dev_config_file(&name) && !meta.is_dir())
+            {
                 return None;
             }
 
@@ -235,9 +277,19 @@ pub fn list_subdirs(
     path: String,
     show_hidden: bool,
     workspace: Option<WorkspaceEnv>,
+    registry: tauri::State<'_, WorkspaceRegistry>,
 ) -> Result<Vec<String>, String> {
     let workspace = WorkspaceEnv::from_option(workspace);
-    let root = resolve_path(&path, &workspace);
+    ensure_authorized(&registry, &resolve_path(&path, &workspace))?;
+    list_subdirs_impl(path, show_hidden, &workspace)
+}
+
+pub fn list_subdirs_impl(
+    path: String,
+    show_hidden: bool,
+    workspace: &WorkspaceEnv,
+) -> Result<Vec<String>, String> {
+    let root = resolve_path(&path, workspace);
     let read = std::fs::read_dir(&root).map_err(|e| {
         log::debug!("list_subdirs({}) read_dir failed: {e}", root.display());
         e.to_string()

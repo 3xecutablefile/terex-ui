@@ -21,6 +21,7 @@ import {
   setAutostart,
   setConfirmCloseRunningTerminal,
   setDefaultWorkspaceEnv,
+  setEfficiencyMode,
   setExplorerGitDecorations,
   setRestoreWindowState,
   setShowHidden,
@@ -93,6 +94,8 @@ export function GeneralSection() {
 
   const autostart = usePreferencesStore((s) => s.autostart);
   const restoreWindowState = usePreferencesStore((s) => s.restoreWindowState);
+  const efficiencyMode = usePreferencesStore((s) => s.efficiencyMode);
+  const [efficiencyNote, setEfficiencyNote] = useState("");
   const showHidden = usePreferencesStore((s) => s.showHidden);
   const explorerGitDecorations = usePreferencesStore(
     (s) => s.explorerGitDecorations,
@@ -171,6 +174,17 @@ export function GeneralSection() {
     }
   };
 
+  const onToggleEfficiency = async (next: boolean) => {
+    try {
+      await invoke("efficiency_mode_set", { enabled: next });
+      setEfficiencyNote("");
+    } catch (e) {
+      // The OS may refuse to raise priority again; say so instead of hiding it.
+      setEfficiencyNote(String(e));
+    }
+    await setEfficiencyMode(next);
+  };
+
   return (
     <div className="flex flex-col gap-6">
       <SectionHeader
@@ -229,7 +243,7 @@ export function GeneralSection() {
         <Label>Explorer</Label>
         <SettingRow
           title="Show hidden files"
-          description="Include dot-prefixed files and folders (.env, .gitignore, .config) in the file explorer and search."
+          description="Include dot-prefixed files and folders (.env, .config) in the file explorer and search. Recognised dev files (.gitignore, .gitattributes, .editorconfig, .dockerignore) are always shown."
         >
           <Switch
             checked={showHidden}
@@ -510,7 +524,7 @@ export function GeneralSection() {
         <Label>Agents</Label>
         <SettingRow
           title="Coding agent notifications"
-          description="Alert when a coding agent needs your input or finishes. Native notification when Terex UI is unfocused, in-app otherwise."
+          description="Alert when a coding agent needs your input or finishes. Native notification when Tarex UI is unfocused, in-app otherwise."
         >
           <div className="flex items-center gap-2">
             <Button
@@ -546,11 +560,29 @@ export function GeneralSection() {
       </div>
 
       <div className="flex flex-col gap-2">
+        <Label>Performance</Label>
+        <SettingRow
+          title="Efficiency Mode"
+          description="Lowers Tarex's own process priority and slows Tarex's own system sampling while it is on. It affects Tarex only — other apps and the system are never throttled. If the OS blocks raising priority again, normal priority returns on the next Tarex start."
+        >
+          <Switch
+            checked={efficiencyMode}
+            onCheckedChange={(v) => void onToggleEfficiency(v)}
+          />
+        </SettingRow>
+        {efficiencyNote && (
+          <p role="status" className="text-[11px] text-destructive">
+            {efficiencyNote}
+          </p>
+        )}
+      </div>
+
+      <div className="flex flex-col gap-2">
         <Label>Startup</Label>
         <div className="flex flex-col gap-2">
           <SettingRow
             title="Launch at login"
-            description="Open Terex UI automatically when you sign in."
+            description="Open Tarex UI automatically when you sign in."
           >
             <Switch
               checked={autostart}
@@ -606,7 +638,7 @@ function notificationTestTitle(status: NotificationTestState): string {
     case "denied":
       return "Notifications are disabled by the system";
     case "failed":
-      return "Terex UI could not request a native notification";
+      return "Tarex UI could not request a native notification";
     default:
       return "Send a native test notification after two seconds";
   }

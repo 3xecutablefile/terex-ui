@@ -5,7 +5,36 @@ import {
   checkShellCommand,
   checkWritable,
   checkWritableCanonical,
+  isSensitiveName,
 } from "./security";
+
+describe("isSensitiveName", () => {
+  it("flags credential-shaped filenames", () => {
+    for (const name of [
+      ".env",
+      ".env.production",
+      "server.pem",
+      "id_rsa",
+      "secrets.json",
+      "credentials",
+      "service-account-key.json",
+    ]) {
+      expect(isSensitiveName(name), name).toBe(true);
+    }
+  });
+
+  it("leaves ordinary names alone", () => {
+    for (const name of [
+      "index.ts",
+      "env.txt",
+      "pemfile.rs",
+      "credentials_backup",
+      "src",
+    ]) {
+      expect(isSensitiveName(name), name).toBe(false);
+    }
+  });
+});
 
 describe("checkReadable — secret basenames", () => {
   it("blocks plain .env", () => {
