@@ -22,20 +22,43 @@ deep charcoal, signal teal, and warm amber; the dashboard and terminal follow th
 ## Download
 
 Installers are published to [Releases](https://github.com/Kishir298/tarex-ui/releases)
-by a manually dispatched release workflow (see [Releases](#releases)):
+by a manually dispatched release workflow (see [Releases](#releases)).
 
-| Platform | Downloads |
+**Current release: [`build-12-1`](https://github.com/Kishir298/tarex-ui/releases/tag/build-12-1)**
+— Tarex UI **0.1.12**, published 2026-12-07, built from commit
+[`60f0a53`](https://github.com/Kishir298/tarex-ui/commit/60f0a5377c6c6d71d4b90fb2e6eb8feb00369b93)
+on `main`. The same version is served to the in-app updater at
+`releases/latest/download/latest.json`.
+
+| Platform | Downloads from `build-12-1` |
 | --- | --- |
-| macOS Apple Silicon | DMG and `.app.tar.gz` |
-| macOS Intel | DMG and `.app.tar.gz` |
-| Linux x64 | AppImage, DEB, RPM |
-| Windows x64 | EXE, MSI |
+| macOS Apple Silicon | [DMG](https://github.com/Kishir298/tarex-ui/releases/download/build-12-1/Tarex-UI-aarch64-apple-darwin.dmg) · [`.app.tar.gz`](https://github.com/Kishir298/tarex-ui/releases/download/build-12-1/Tarex-UI-aarch64-apple-darwin.app.tar.gz) |
+| macOS Intel | [DMG](https://github.com/Kishir298/tarex-ui/releases/download/build-12-1/Tarex-UI-x86_64-apple-darwin.dmg) · [`.app.tar.gz`](https://github.com/Kishir298/tarex-ui/releases/download/build-12-1/Tarex-UI-x86_64-apple-darwin.app.tar.gz) |
+| Linux x64 | [AppImage](https://github.com/Kishir298/tarex-ui/releases/download/build-12-1/Tarex-UI-x86_64-unknown-linux-gnu.AppImage) · [DEB](https://github.com/Kishir298/tarex-ui/releases/download/build-12-1/Tarex-UI-x86_64-unknown-linux-gnu.deb) · [RPM](https://github.com/Kishir298/tarex-ui/releases/download/build-12-1/Tarex-UI-x86_64-unknown-linux-gnu.rpm) |
+| Windows x64 | [EXE](https://github.com/Kishir298/tarex-ui/releases/download/build-12-1/Tarex-UI-x86_64-pc-windows-msvc.exe) · [MSI](https://github.com/Kishir298/tarex-ui/releases/download/build-12-1/Tarex-UI-x86_64-pc-windows-msvc.msi) |
 
 Each release includes `SHA256SUMS` and signed updater metadata. macOS app bundles
 use ad-hoc signing and are not notarized. Windows installers are Authenticode-signed
 by the [SignPath Foundation](https://signpath.org/) when the SignPath repository
 variables and `SIGNPATH_API_TOKEN` secret are configured; until then they ship
-unsigned. The packaged desktop app does not require Node.js or pnpm to run.
+unsigned. As shipped, **`build-12-1` has unsigned Windows installers and an
+ad-hoc-signed, non-notarized macOS build**; on first launch macOS reports an
+unidentified developer, and Windows SmartScreen may warn. The packaged desktop
+app does not require Node.js or pnpm to run.
+
+Verify a download against the published checksums:
+
+```sh
+# macOS/Linux, with SHA256SUMS from the release page in the same directory
+shasum -a 256 -c SHA256SUMS
+
+# Windows PowerShell
+Get-FileHash .\Tarex-UI-x86_64-pc-windows-msvc.msi -Algorithm SHA256
+```
+
+The updater archives (`.app.tar.gz`, `.AppImage`, Windows `.exe`/`.msi`) also
+carry `.sig` files, and their Ed25519 signatures are bound to the release
+version. The DEB and RPM packages are plain downloads with no updater path.
 
 ### Automatic Updates
 
