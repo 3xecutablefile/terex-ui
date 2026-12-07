@@ -125,7 +125,8 @@ is possible here. Claiming otherwise would be fabrication.
    Closed: agent shells now use `ai_shell_*` and share the native plan-mode gate.
 7. Directory listings reveal protected filenames in the raw explorer; the agent
    `list_directory` tool filters them out. Contents stay unreadable either way.
-8. The updater endpoint is live now that `build-9-1` exists.
+8. The updater endpoint is live: `build-12-1` serves `latest.json` (0.1.12)
+   from `releases/latest/download/latest.json` (verified 2026-12-07).
 9. Hardware GPU clocks, fan speed and power draw stay "Unavailable" by design.
 10. Windows Authenticode signing and macOS notarization remain blocked on
     credentials and infrastructure (SignPath project variables/token, Apple
@@ -152,8 +153,9 @@ filesystem search, tests, documentation, audit material.
   took nine arguments; `aa1e3b7` groups them into a request struct and
   `a4564c9` adds the CSP/capability test. CI 47630387876 on `a4564c9` passed
   all ten jobs.
-- `build-9-1` remains the latest published release and is built from `92a392a`,
-  so it predates the clippy fix and the plan-mode shell gate.
+- `build-9-1` was built from `92a392a`, so it predates the clippy fix and the
+  plan-mode shell gate. **Superseded on 2026-12-07 by `build-12-1`**, which is
+  built from `main` at `60f0a53` and is now the latest release (section L).
 
 ## J. Final status (2026-12-06)
 
@@ -175,6 +177,9 @@ Not claimed: Windows code signing, macOS notarization, a manual UI
 walkthrough, or GPU sensor readings on physical hardware.
 
 ## K. Release readiness
+
+> Executed on 2026-12-07. This section records what was true before the
+> dispatch; the result is in section L.
 
 Target: the current `main` head. The code commit verified by CI is `a4564c9`;
 any commits after it in this task only change documentation. No new tag or
@@ -211,3 +216,67 @@ What a release dispatch would need:
 Even after a successful dispatch the result is an unsigned Windows build and
 an unnotarized macOS build. It is a usable release, not a fully signed one, and
 must be described that way.
+
+## L. Release executed (2026-12-07)
+
+The dispatch described in section K was carried out from `main`, not from the
+audit branch: the pending documentation work was committed and pushed first, so
+the release is built from a commit that both CI and the release workflow
+validated.
+
+| Item | Value |
+| --- | --- |
+| Release tag | `build-12-1` |
+| Release title | Tarex UI build 12.1 |
+| App version | `0.1.12` (`0.1.0` patch + `GITHUB_RUN_NUMBER` 12) |
+| Tagged commit | `60f0a5377c6c6d71d4b90fb2e6eb8feb00369b93` (`main` HEAD) |
+| Published (UTC) | 2026-12-07T04:12:38Z |
+| Release URL | https://github.com/Kishir298/tarex-ui/releases/tag/build-12-1 |
+| Assets | 20 files: 9 packages, 5 updater `.sig` files, 4 `updater-*.json` fragments, `latest.json`, `SHA256SUMS` |
+| Latest flag | set (`github.sha` equalled the head of `main`) |
+| CI before dispatch | run [47744905475](https://github.com/Kishir298/tarex-ui/actions/runs/47744905475), ten of ten jobs green on `60f0a53` |
+| Dry run | run [47745418557](https://github.com/Kishir298/tarex-ui/actions/runs/47745418557), success, publish step skipped |
+| Publication run | run [47746644711](https://github.com/Kishir298/tarex-ui/actions/runs/47746644711), success |
+
+### Published assets
+
+| Target | Asset | Size (bytes) |
+| --- | --- | --- |
+| macOS Apple Silicon | `Tarex-UI-aarch64-apple-darwin.dmg` | 6,206,912 |
+| macOS Apple Silicon | `Tarex-UI-aarch64-apple-darwin.app.tar.gz` (+`.sig`) | 6,306,051 |
+| macOS Intel | `Tarex-UI-x86_64-apple-darwin.dmg` | 6,631,413 |
+| macOS Intel | `Tarex-UI-x86_64-apple-darwin.app.tar.gz` (+`.sig`) | 6,689,428 |
+| Linux x64 | `Tarex-UI-x86_64-unknown-linux-gnu.AppImage` (+`.sig`) | 96,537,080 |
+| Linux x64 | `Tarex-UI-x86_64-unknown-linux-gnu.deb` | 7,204,090 |
+| Linux x64 | `Tarex-UI-x86_64-unknown-linux-gnu.rpm` | 7,205,497 |
+| Windows x64 | `Tarex-UI-x86_64-pc-windows-msvc.exe` (+`.sig`) | 5,161,983 |
+| Windows x64 | `Tarex-UI-x86_64-pc-windows-msvc.msi` (+`.sig`) | 6,410,240 |
+| Manifest | `latest.json`, `updater-*.json` (4), `SHA256SUMS` | — |
+
+### Verification performed
+
+| Check | Method | Result |
+| --- | --- | --- |
+| Asset completeness | `gh release view`, 20 assets in `uploaded` state | PASS |
+| Downloads usable | `gh release download build-12-1` fetched all 20 files | PASS |
+| Checksums | `shasum -a 256 -c SHA256SUMS` on the downloaded set | PASS, 19/19 `OK` |
+| Updater signatures | Ed25519 over the Blake2b-512 digest, verified with `plugins.updater.pubkey`; key id, trusted comment and `version:0.1.12` binding checked | PASS for all 5 updater artifacts |
+| Manifest integrity | `latest.json` lists `darwin-aarch64`, `darwin-x86_64`, `windows-x86_64`, `windows-x86_64-nsis`, `windows-x86_64-msi`, `linux-x86_64`, all on tag `build-12-1` | PASS |
+| Live updater endpoint | `curl -L .../releases/latest/download/latest.json` returned 200; SHA-256 identical to the released `latest.json` | PASS |
+| Tag → commit | `git/ref/tags/build-12-1` resolves to the commit type and `60f0a53…` | PASS |
+| macOS signature | Mounted the arm64 DMG: `Signature=adhoc`, `TeamIdentifier` unset, `codesign --verify --deep --strict` exit 0 | Ad-hoc only |
+| macOS notarisation | `spctl -a -t exec` on the mounted app | Rejected — not notarized |
+| macOS bundle version | `CFBundleShortVersionString` | `0.1.12` |
+| Windows Authenticode (EXE) | PE optional-header certificate table | Absent (size 0) — unsigned |
+| Windows Authenticode (MSI) | `MsiDigitalSignature` / `MsiDigitalSignatureEx` streams | Absent — unsigned |
+
+### Not verified in this task
+
+- Installing and launching the Windows EXE/MSI, the Linux AppImage/DEB/RPM, or
+  the macOS bundle on hardware. The macOS app was inspected on disk, not run.
+- An in-app update from `build-9-1` (0.1.9) to `build-12-1` (0.1.12). The
+  signatures and manifest that the updater checks were verified, but the
+  end-to-end install path was not exercised.
+- Windows Authenticode and macOS notarisation remain absent: the `SIGNPATH_*`
+  variables and `SIGNPATH_API_TOKEN` secret are not configured, and no Apple
+  Developer ID or notary credentials exist. The release body states both.

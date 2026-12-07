@@ -233,8 +233,38 @@ there.
 - [x] Ollama live check: `http://localhost:11434/v1/models` and
       `/v1/chat/completions` returned 200 with `smollm2:360m`; streaming
       produced 13 SSE chunks ending in `[DONE]`
-- [ ] New release from the current `main` head: not dispatched (no admin
-      token, and the local machine cannot build installers)
+- [x] New release from the current `main` head: dispatched and published,
+      see Phase 9
+
+## Phase 9 — Release publication (2026-12-07)
+
+- [x] Pre-release checks on `main`: HEAD `60f0a53`, CI run
+      [47744905475](https://github.com/Kishir298/tarex-ui/actions/runs/47744905475)
+      green on all ten jobs, signing secrets present, working tree clean
+- [x] Documentation commits pushed before the release (`0af2d5b`, `60f0a53`)
+- [x] Dry run
+      [47745418557](https://github.com/Kishir298/tarex-ui/actions/runs/47745418557)
+      (`dry_run=true`) succeeded on `60f0a53`: both macOS targets, Linux x64
+      and Windows x64 built, manifest assembled, publish step skipped
+- [x] Dry-run artifacts validated: 19 files + `SHA256SUMS` (19/19 OK) and
+      `latest.json` at 0.1.11 with all six updater platforms
+- [x] Publication run
+      [47746644711](https://github.com/Kishir298/tarex-ui/actions/runs/47746644711)
+      (`dry_run=false`) succeeded on `60f0a53`
+- [x] Release
+      [`build-12-1`](https://github.com/Kishir298/tarex-ui/releases/tag/build-12-1)
+      published 2026-12-07T04:12:38Z, Tarex UI **0.1.12**, tag pointing at
+      `60f0a5377c6c6d71d4b90fb2e6eb8feb00369b93`, marked latest, 20 assets
+- [x] Published assets re-downloaded and verified: `SHA256SUMS` 19/19 OK,
+      five updater signatures verified against `plugins.updater.pubkey`
+      (primary, key id, trusted comment, `version:0.1.12`), and
+      `releases/latest/download/latest.json` byte-identical to the asset
+- [x] macOS arm64 DMG inspected: ad-hoc signature, `codesign --verify` passes,
+      `spctl` rejects (not notarized), bundle version 0.1.12
+- [x] Windows EXE/MSI inspected: no PE certificate table and no MSI signature
+      streams — unsigned, because the SignPath variables are unset
+- [ ] Windows and Linux installers not installed or launched on real hardware;
+      the macOS bundle was inspected, not launched
 
 ## Known issues / follow-ups
 

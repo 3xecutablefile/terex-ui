@@ -117,3 +117,20 @@ waits for the native startup line and a spawned PTY, and requires the process
 to stay alive for 30 seconds; that is the only launch evidence. Editor, Git,
 LSP, settings persistence, dialogs and shortcuts were not manually exercised,
 and are not claimed as tested.
+
+## Release and documentation commits (2026-12-07)
+
+The release was dispatched from `main` after the pending documentation work was
+committed (`0af2d5b`, `60f0a53`). Checks relevant to those commits:
+
+| Command | Exit | Output |
+| --- | --- | --- |
+| `node --test scripts/release.check.mjs` | 0 | 3/3 pass: monotonic CI versions, version-bound signature metadata, identical stamped versions |
+| Local Markdown link check over `README.md`, `docs/README.md`, `docs/contributing/release-signing.md`, `TAREX_SECURITY_AUDIT.md`, `docs/architecture/security-model.md` | 0 | every relative link resolves |
+| CI run [47744905475](https://github.com/Kishir298/tarex-ui/actions/runs/47744905475) on `60f0a53` | 0 | all ten jobs green before dispatch |
+
+Rust, clippy and the frontend suite were not re-run locally for the release: the
+only changes after `a4564c9` were Markdown plus a stale-workflow discard, and CI
+covered the release commit itself. The published binaries were verified
+separately (checksums, updater signatures, macOS signature, PE/MSI signing
+state) in `BUILD_EVIDENCE.md` and `REPORT.md`.

@@ -57,3 +57,44 @@ Remote verification, once CI runs on the pushed branch:
 
 A green workflow file is not proof on its own. Only step conclusions reported by
 GitHub are treated as evidence, and anything not run is reported as not run.
+
+## Published release build (2026-12-07)
+
+Release [`build-12-1`](https://github.com/Kishir298/tarex-ui/releases/tag/build-12-1),
+Tarex UI `0.1.12`, commit `60f0a53`. Every row below was produced by
+`release.yml` run
+[47746644711](https://github.com/Kishir298/tarex-ui/actions/runs/47746644711)
+and then re-checked locally by downloading the published assets, not read from
+CI logs alone.
+
+| Platform | Format | File | Bytes | Signing status |
+| --- | --- | --- | --- | --- |
+| macOS Apple Silicon | DMG | `Tarex-UI-aarch64-apple-darwin.dmg` | 6,206,912 | ad-hoc, not notarized |
+| macOS Apple Silicon | updater archive | `Tarex-UI-aarch64-apple-darwin.app.tar.gz` | 6,306,051 | updater signature verified |
+| macOS Intel | DMG | `Tarex-UI-x86_64-apple-darwin.dmg` | 6,631,413 | ad-hoc, not notarized |
+| macOS Intel | updater archive | `Tarex-UI-x86_64-apple-darwin.app.tar.gz` | 6,689,428 | updater signature verified |
+| Linux x64 | AppImage | `Tarex-UI-x86_64-unknown-linux-gnu.AppImage` | 96,537,080 | updater signature verified |
+| Linux x64 | DEB | `Tarex-UI-x86_64-unknown-linux-gnu.deb` | 7,204,090 | unsigned package, no updater |
+| Linux x64 | RPM | `Tarex-UI-x86_64-unknown-linux-gnu.rpm` | 7,205,497 | unsigned package, no updater |
+| Windows x64 | NSIS EXE | `Tarex-UI-x86_64-pc-windows-msvc.exe` | 5,161,983 | Authenticode absent, updater signature verified |
+| Windows x64 | MSI | `Tarex-UI-x86_64-pc-windows-msvc.msi` | 6,410,240 | Authenticode absent, updater signature verified |
+
+How each signing claim was checked, on the downloaded files:
+
+- **Updater signatures:** decoded each released `.sig`, then verified Ed25519
+  over the Blake2b-512 digest of the package with the `plugins.updater.pubkey`
+  in `src-tauri/tauri.conf.json`. Key id `84e8b9b75e6be1ab`, the trusted
+  comment signature, and the `version:0.1.12` / `file:<name>` bindings all
+  matched. This is the same check the in-app updater performs.
+- **macOS:** mounted the arm64 DMG and ran `codesign -dvv`, which reports
+  `flags=0x10002(adhoc,runtime)`, `Signature=adhoc` and no `TeamIdentifier`;
+  `codesign --verify --deep --strict` exited 0. `spctl -a -t exec` rejected
+  the bundle, so Gatekeeper treats it as unnotarized. `CFBundleShortVersionString`
+  is `0.1.12`.
+- **Windows:** the EXE is a PE image whose optional-header certificate table is
+  absent (`size=0`), and the MSI contains no `MsiDigitalSignature` or
+  `MsiDigitalSignatureEx` stream. Both installers are unsigned, which is
+  consistent with the SignPath variables being unset.
+
+Not run: installing or launching any of these on Windows or Linux, launching
+the macOS bundle, and an in-app update from `build-9-1` to `build-12-1`.

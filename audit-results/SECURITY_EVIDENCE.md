@@ -162,3 +162,37 @@ review of the touched paths, not a formal proof over every FFI call.
    command bodies directly, so they prove the guards, not the serialized IPC
    round trip. Building a real webview harness is out of scope here; the
    commands take typed arguments, so malformed payloads fail in serde.
+
+## Release artifact integrity (2026-12-07)
+
+Release `build-12-1` (0.1.12) was verified from the published assets, not from
+the workflow's own success message.
+
+| Claim | Evidence | Result |
+| --- | --- | --- |
+| Every download matches the published checksums | `shasum -a 256 -c SHA256SUMS` over all 19 listed files | 19/19 `OK` |
+| Updater packages are signed by the key the app trusts | Ed25519 over Blake2b-512 of each package, verified against `plugins.updater.pubkey`; key id `84e8b9b75e6be1ab` matched | 5/5 verified (both `.app.tar.gz`, `.AppImage`, `.exe`, `.msi`) |
+| Signatures cannot be replayed across versions | Trusted comment contains `version:0.1.12` and the exact file name; global trusted-comment signature verified | PASS |
+| The updater endpoint serves this release | `releases/latest/download/latest.json` returned 200 and is byte-identical (SHA-256 `af7b9741…`) to the released `latest.json` | PASS |
+| Manifest covers every updater platform | `latest.json` has `darwin-aarch64`, `darwin-x86_64`, `windows-x86_64`, `windows-x86_64-nsis`, `windows-x86_64-msi`, `linux-x86_64`, all on tag `build-12-1` | PASS |
+| Windows installers are Authenticode-signed | PE certificate table on the EXE; `MsiDigitalSignature*` streams on the MSI | **No** — both unsigned |
+| macOS bundle is Developer ID signed and notarized | `codesign -dvv` reports `Signature=adhoc`, no `TeamIdentifier`; `spctl -a -t exec` rejects | **No** — ad-hoc, unnotarized |
+
+Residual risks that this release does not close:
+
+- **Windows installers are unsigned.** SmartScreen can warn, and an attacker who
+  can replace the download can also produce an unsigned installer. The updater
+  signature still protects in-app updates, because those downloads are verified
+  before install.
+- **macOS is ad-hoc signed and not notarized.** Gatekeeper blocks the first
+  launch until the user allows it, so the "download and double-click" path does
+  not work without a manual override.
+- **DEB and RPM are unsigned packages** with no updater path; integrity for
+  those files rests on TLS plus the published `SHA256SUMS`.
+- **Signing-key custody is procedural.** `TAURI_SIGNING_PRIVATE_KEY` and its
+  password live in repository secrets and on the maintainer machine. A leaked
+  key would allow a malicious update that the client would accept, so rotation
+  must replace the `plugins.updater.pubkey` in the same change.
+- **Releases are still manual.** Nothing prevents dispatching `release.yml` from
+  a commit that did not pass CI, so the reviewer must confirm the CI run before
+  dispatch; this task did that for `60f0a53`.

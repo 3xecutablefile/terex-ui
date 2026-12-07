@@ -56,3 +56,36 @@ The exact generation command is not recorded anywhere in this repository — **u
 - Asset URLs are `https://github.com/<repo>/releases/download/build-<run-number>-<attempt>/<name>` — `mergeManifests` rejects any fragment URL outside that prefix, and `release.check.mjs` asserts that a fragment for a different tag throws.
 - The in-app updater endpoint is `https://github.com/Kishir298/tarex-ui/releases/latest/download/latest.json` (`src-tauri/tauri.conf.json`, `TAREX.md`); the manifest written by `release.mjs manifest` is what that endpoint serves once a release is published.
 - `scripts/release-config.json` does not exist in this repository; all release configuration lives in `release.yml`, `release.mjs`, and `tauri.conf.json`.
+
+## Worked example: `build-12-1`
+
+The first release dispatched from `main` after the `dry_run` gate landed:
+
+| Step | Result |
+| --- | --- |
+| Commit | `60f0a53` on `main`; CI run 47744905475 green on all ten jobs |
+| Dry run | run 47745418557, `dry_run=true`; all four builds passed, `Publish release` recorded as `skipped`, 19 files + manifest in `assembled-release-assets` |
+| Publication | run 47746644711, `dry_run=false`; tag `build-12-1`, title "Tarex UI build 12.1", version `0.1.12` |
+| Assets | 20 files: 9 packages, 5 updater `.sig` files, 4 `updater-*.json` fragments, `latest.json`, `SHA256SUMS` |
+| Checksums | `shasum -a 256 -c SHA256SUMS` passed for all 19 listed files |
+| Updater signatures | Ed25519 over the Blake2b-512 digest verified for both `.app.tar.gz`, the `.AppImage`, the `.exe` and the `.msi`, with key id `84e8b9b75e6be1ab` and `version:0.1.12` |
+| Updater endpoint | `releases/latest/download/latest.json` returned 200 and matched the released `latest.json` byte for byte |
+| macOS | arm64 DMG: `Signature=adhoc`, no `TeamIdentifier`, `codesign --verify` exit 0, `spctl` rejected (not notarized) |
+| Windows | EXE PE certificate table absent, MSI signature streams absent — unsigned, because SignPath is not configured |
+
+Both dry run and publication were dispatched against the same commit, so the
+artifacts differ only in version number (`0.1.11` versus `0.1.12`, since the
+version derives from `GITHUB_RUN_NUMBER`).
+
+To verify a release by hand:
+
+```sh
+gh release download build-12-1 --dir release-assets
+cd release-assets && shasum -a 256 -c SHA256SUMS
+```
+
+The `.sig` files are base64-wrapped minisign signatures: decode the file, then
+check Ed25519 over the Blake2b-512 digest of the package against
+`plugins.updater.pubkey`. The Tauri CLI in this repository has no `signer
+verify` subcommand, so a script (or `minisign -V -P <pubkey>`) is the way to
+check without installing anything.

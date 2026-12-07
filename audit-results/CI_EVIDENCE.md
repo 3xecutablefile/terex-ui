@@ -84,8 +84,8 @@ Each of these was found in a later run, fixed at the cause, and re-verified.
 | --- | --- | --- | --- | --- |
 | 47313806590 | `rust` | `error[E0433]: could not find system_monitor in modules` | the merge dropped `pub mod system_monitor;` | module declaration restored |
 | 47315399792 | `rust-test (windows-latest)` | `GlobHit doesn't implement Debug` in `assert!` messages | test formatting | assertions use `{:?}`-free messages |
-| 47315399792 | `rust` | `clippy: consider using sort_unstable_by_key` at `system_monitor.rs:432` | clippy is `-D warnings` | `sort_unstable_by_key(|d| Reverse(d.total))` |
-| 47317165834 | `rust-test (windows-latest)` | `assertion failed: processes.iter().all(|process| process.pid > 0)` | Windows PID 0 is the system idle process and is legitimately returned | expectation accepts PID 0 on Windows |
+| 47315399792 | `rust` | `clippy: consider using sort_unstable_by_key` at `system_monitor.rs:432` | clippy is `-D warnings` | sort with `sort_unstable_by_key` over a reversed total |
+| 47317165834 | `rust-test (windows-latest)` | assertion that every returned process has a positive PID failed | Windows PID 0 is the system idle process and is legitimately returned | expectation accepts PID 0 on Windows |
 | 47323466241 | `rust` | `error[E0425]: cannot find function is_safe_distro_name` (7 sites) | WSL helpers are `cfg(windows)` but their tests were not | tests gated `#[cfg(windows)]` |
 | 47326195665 | `smoke (ubuntu-22.04)` | `expected marker not found: pty opened`, empty app log | WebKitGTK web process cannot start on the runner: no session bus, and the web-process sandbox needs user namespaces | smoke step runs under `dbus-run-session`, with the documented WebKit headless and sandbox switches |
 | 47623734714 | `rust` | `cargo clippy` failed | the new `ai_shell_session_run` took nine arguments (`clippy::too_many_arguments`) | per-command fields grouped into `ShellRunRequest`; the handler takes six arguments, no `allow` attribute |
@@ -208,3 +208,32 @@ Why the previous main run failed, and what was fixed:
   crate and run the whole Rust suite, but no macOS bundle is launched in CI.
 - The coverage job reports a number; this audit does not claim a coverage
   threshold because the workflow enforces none.
+
+## Release publication runs (2026-12-07)
+
+`gh` was available for this phase (repository owner, `repo` and `workflow`
+scopes), so runs were read and dispatched directly instead of through the REST
+API.
+
+| Run | Workflow | Ref | Commit | Conclusion | Purpose |
+| --- | --- | --- | --- | --- | --- |
+| [47744905475](https://github.com/Kishir298/tarex-ui/actions/runs/47744905475) | CI | `main` | `60f0a53` | success, 10/10 jobs | Required check on the release commit |
+| [47745418557](https://github.com/Kishir298/tarex-ui/actions/runs/47745418557) | Release Tarex UI | `main` | `60f0a53` | success | Dry run, `dry_run=true`, publish step `skipped` |
+| [47746644711](https://github.com/Kishir298/tarex-ui/actions/runs/47746644711) | Release Tarex UI | `main` | `60f0a53` | success | Publication, `dry_run=false` |
+
+The dry run built all four targets and uploaded
+`assembled-release-assets`; the publish job's `Publish release` step is recorded
+by the API as `skipped`, which is the expected gate. The publication run then
+created tag `build-12-1` at `60f0a53` and marked it latest, because the
+dispatched commit was still the head of `main`.
+
+Notes for future runs:
+
+- CI annotations on 47744905475 show failed steps from attempts that were
+  retried (`frontend`, `rust`, `rust-test (macos-latest)`), but every job's final
+  conclusion is `success`; the red annotations are retry history, not open
+  failures.
+- The macOS runners emitted the standard queue warning; queue time, not build
+  time, dictated the wall clock.
+- `Release Tarex UI` cannot publish unless `dry_run` is explicitly false, and it
+  refuses to mark a release latest when the dispatched commit is not `main` HEAD.
